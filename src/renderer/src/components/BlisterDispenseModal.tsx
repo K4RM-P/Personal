@@ -4,12 +4,6 @@ import { Alert } from './ui/Alert'
 import { CustomerSearchPanel } from './CustomerSearchPanel'
 import type { BlisterPack, Customer } from '@shared/types'
 
-const FREQUENCY_LABEL: Record<BlisterPack['frequency'], string> = {
-  WEEKLY: 'Weekly',
-  BIWEEKLY: 'Bi-weekly',
-  MONTHLY: 'Monthly'
-}
-
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString()
 }
@@ -152,7 +146,7 @@ export function BlisterDispenseModal({ onClose }: BlisterDispenseModalProps): Re
                   <div>
                     <div className="text-[var(--muted-foreground)]">Frequency</div>
                     <div className="font-semibold text-[var(--foreground)]">
-                      {FREQUENCY_LABEL[pending.frequency]}
+                      Every {pending.intervalDays} days
                     </div>
                   </div>
                   <div>
