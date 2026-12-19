@@ -46,7 +46,7 @@ describe('blisterQueries', () => {
     const customer = await makeCustomer('Prep')
     const pack = await createBlisterPack(prisma, {
       customerId: customer.id,
-      frequency: 'WEEKLY',
+      intervalDays: 7,
       dueDate: new Date('2026-09-10T00:00:00Z'),
       numPrescriptions: 3,
       preparedBy: 'KP'
@@ -60,14 +60,14 @@ describe('blisterQueries', () => {
     const customer = await makeCustomer('Soonest')
     await createBlisterPack(prisma, {
       customerId: customer.id,
-      frequency: 'MONTHLY',
+      intervalDays: 28,
       dueDate: new Date('2026-10-01T00:00:00Z'),
       numPrescriptions: 1,
       preparedBy: 'AB'
     })
     const soon = await createBlisterPack(prisma, {
       customerId: customer.id,
-      frequency: 'WEEKLY',
+      intervalDays: 7,
       dueDate: new Date('2026-09-15T00:00:00Z'),
       numPrescriptions: 2,
       preparedBy: 'CD'
@@ -81,12 +81,12 @@ describe('blisterQueries', () => {
     ['BIWEEKLY', 14],
     ['MONTHLY', 28]
   ] as const)(
-    'dispense: %s frequency schedules next due date +%d days, prep = due - 7',
+    'dispense: %s interval schedules next due date +%d days, prep = due - 7',
     async (frequency, days) => {
       const customer = await makeCustomer(`Dispense-${frequency}`)
       const pack = await createBlisterPack(prisma, {
         customerId: customer.id,
-        frequency,
+        intervalDays: days,
         dueDate: new Date('2026-09-01T00:00:00Z'),
         numPrescriptions: 5,
         preparedBy: ''
@@ -118,7 +118,7 @@ describe('blisterQueries', () => {
     const customer = await makeCustomer('AlreadyPicked')
     const pack = await createBlisterPack(prisma, {
       customerId: customer.id,
-      frequency: 'WEEKLY',
+      intervalDays: 7,
       dueDate: new Date('2026-09-05T00:00:00Z'),
       numPrescriptions: 1,
       preparedBy: ''
@@ -133,7 +133,7 @@ describe('blisterQueries', () => {
     const customer = await makeCustomer('DateFilter')
     await createBlisterPack(prisma, {
       customerId: customer.id,
-      frequency: 'WEEKLY',
+      intervalDays: 7,
       dueDate: new Date('2026-11-01T00:00:00Z'),
       numPrescriptions: 1,
       preparedBy: 'KP'

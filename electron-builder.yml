@@ -1,4 +1,8 @@
+# appId is the Windows identity the installer and updater use to recognise "the same app".
+# NEVER change it after the first install ships, or every pharmacy would get a second copy.
 appId: com.electron.app
+# productName also names the install folder and shortcut; kept as shipped so existing
+# per-user data locations (%APPDATA%) and install paths stay stable.
 productName: VantisPOS
 directories:
   buildResources: build
@@ -13,29 +17,60 @@ files:
       - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
       - '!.claude/**/*'
       - '!.kilo/**/*'
+      # Never ship developer databases, notes, CI files or local-only folders.
+      - '!prisma/*.db*'
+      - '!prisma/*.bak*'
+      - '!prisma/*pre-restore*'
+      - '!prisma/seed.ts'
+      - '!{docs,scripts,.github,.local,.superpowers,.vscode}/**/*'
+      - '!*.md'
+      - '!{dev.db,-R}'
+      - '!**/*.tsbuildinfo'
   # electron-builder's dependency walker doesn't discover node_modules/.prisma
-  # (Prisma's generated client — required dynamically, not a declared dependency),
+  # (Prisma's generated client, required dynamically, not a declared dependency),
   # so it has to be copied in as an explicit extra file set.
   - from: node_modules/.prisma
     to: node_modules/.prisma
+    filter:
+      - '**/*'
+      - '!**/dev.db*'
+# Prisma's native query engine (.node/.dll) cannot be loaded from inside app.asar, so the
+# generated client, @prisma/client and the engine are unpacked next to it.
 asarUnpack:
   - resources/**
   - node_modules/.prisma/**/*
   - node_modules/@prisma/client/**/*
 win:
   executableName: VantisPOS
-  # electron-builder signs automatically when CSC_LINK (path or base64 of the .pfx) and
-  # CSC_KEY_PASSWORD are set in the build environment — no cert path/password belongs in
-  # this file. See docs/CODE_SIGNING_AND_RELEASES.md for how to set these at build time.
-  signtoolOptions:
-    signingHashAlgorithms:
-      - sha256
-    publisherName: 'VantisPOS'
+  target:
+    - target: nsis
+      arch: x64
+  # --- CODE SIGNING (disabled today; builds are unsigned) ---------------------------------
+  # When a certificate exists, follow docs/CODE_SIGNING.md. In short: set the CSC_* secrets
+  # and UNCOMMENT the block below. IMPORTANT: do not enable publisherName while builds are
+  # unsigned: electron-updater would then verify the signature of every downloaded update
+  # and reject the unsigned installer, which would break auto-update.
+  #
+  # signtoolOptions:
+  #   signingHashAlgorithms:
+  #     - sha256
+  #   publisherName: 'EXACT CERTIFICATE SUBJECT NAME'
+  #   # rfc3161TimeStampServer: 'http://timestamp.digicert.com'
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
+  # One-click, per-user install: lands in %LOCALAPPDATA%\Programs, so neither the first
+  # install nor any update ever shows a Windows administrator (UAC) prompt.
+  oneClick: true
+  perMachine: false
+  runAfterFinish: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
-  createDesktopShortcut: always
+  artifactName: ${name}-${version}-setup.${ext}
+  # Keep pharmacy data (it lives in %APPDATA%\<app>, outside the install folder) on uninstall.
+  deleteAppDataOnUninstall: false
+  # Writes .blockmap next to the installer so updates download only the changed blocks.
+  differentialPackage: true
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
@@ -60,3 +95,6 @@ publish:
   provider: github
   owner: K4RM-P
   repo: Personal
+  # Published as a normal release. The release workflow sets EP_PRE_RELEASE=true for tags
+  # containing a hyphen (v1.4.0-beta.1) so those become GitHub prereleases.
+  releaseType: release

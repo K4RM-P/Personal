@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest'
 import { PrismaClient } from '@prisma/client'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -405,8 +405,21 @@ describe('Reports System — MVP Phase 1 Queries', () => {
     expect(row11?.grossCents).toBe(220)
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // The dashboard's "today" / "this month" figures are relative to the current date, while
+  // the fixtures above are dated 2026-07-28..30. Pin only Date so these two tests do not
+  // depend on the calendar day they happen to run on.
+  const pinToFixtureDay = (): void => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-30T18:00:00'))
+  }
+
   // Test 1: Dashboard cards show correct totals
   it('dashboard totals match manually-calculated sums', async () => {
+    pinToFixtureDay()
     const dashboard = await getDashboardData(prisma)
     const today = dashboard.today
     const month = dashboard.thisMonth
@@ -425,6 +438,7 @@ describe('Reports System — MVP Phase 1 Queries', () => {
 
   // Test 2: Daily sales breakdown totals match dashboard "This Month" figure
   it('daily sales breakdown totals match dashboard this-month figure', async () => {
+    pinToFixtureDay()
     const month = (await getDashboardData(prisma)).thisMonth
     const daily = await getDailySalesBreakdown(prisma, '2026-07-28', '2026-07-30')
 

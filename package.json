@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "VantisPOS — pharmacy point-of-sale desktop application",
   "main": "./out/main/index.js",
-  "author": "example.com",
+  "author": "Vantis",
   "homepage": "https://electron-vite.org",
   "scripts": {
     "format": "prettier --write .",
@@ -70,5 +70,8 @@
     "typescript": "^5.9.3",
     "vite": "^7.2.6",
     "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
