@@ -195,6 +195,26 @@ export function isLicenseActionAllowed(
   return opts.saleInProgress && IN_PROGRESS_SALE_EXEMPT.has(action)
 }
 
+/**
+ * Normalises what a person typed/pasted into the canonical key form `VNTS-` + 6 groups of 5
+ * Crockford base32 characters: case, spaces, dashes and underscores are ignored and O/I/L are
+ * read as 0/1/1 (same tolerance as the portal). Anything that doesn't have that shape is
+ * returned trimmed but otherwise untouched (the key is treated as opaque by the server).
+ */
+export function normalizeLicenseKeyInput(raw: string): string {
+  const trimmed = raw.trim()
+  const compact = trimmed
+    .toUpperCase()
+    .replace(/[\s_-]+/g, '')
+    .replace(/O/g, '0')
+    .replace(/[IL]/g, '1')
+  // 'VNTS' itself contains no O/I/L, so the prefix survives the substitutions above.
+  const m = /^VNTS([0-9A-Z]{30})$/.exec(compact)
+  if (!m || /U/.test(m[1])) return trimmed
+  const groups = m[1].match(/.{5}/g) as string[]
+  return `VNTS-${groups.join('-')}`
+}
+
 /** True when an error (possibly wrapped by Electron's IPC layer) is a license restriction. */
 export function isLicenseRestrictedError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : ''

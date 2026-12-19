@@ -158,7 +158,7 @@ export function LicenseSettingsCard(): React.JSX.Element {
             id="license-key"
             value={key}
             onChange={(e) => setKey(e.target.value)}
-            placeholder="VNTS-XXXX-XXXX-XXXX-XXXX"
+            placeholder="VNTS-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
             autoComplete="off"
             spellCheck={false}
             className="input flex-1 font-mono"

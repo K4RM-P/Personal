@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import {
   LICENSE_CHECK_INTERVAL_MS,
   LICENSE_REQUEST_TIMEOUT_MS,
+  normalizeLicenseKeyInput,
   resolveEffectiveLicense,
   type VerifiedTokenClaims
 } from '../../shared/license'
@@ -294,7 +295,7 @@ export class LicenseService {
 
   /** Activate this device with a license key. Manager-only (enforced in the IPC handler). */
   async activate(rawKey: string): Promise<LicenseActivateResult> {
-    const key = rawKey.trim()
+    const key = normalizeLicenseKeyInput(rawKey)
     if (!key) {
       return { ok: false, error: 'Enter your license key.', status: this.getStatus() }
     }

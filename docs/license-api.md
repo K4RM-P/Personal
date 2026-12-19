@@ -29,7 +29,7 @@ Verification (POS): verify signature with the embedded public key, `dev` matches
 `200 { "alg": "EdDSA", "kid": "v1", "publicKey": "<base64 SPKI DER>", "publicKeyPem": "-----BEGIN PUBLIC KEY-----…" }`
 
 ## POST /api/license/activate
-Request: `{ "licenseKey": "VNTS-XXXX-XXXX-XXXX-XXXX", "deviceId": "<uuid>", "deviceName": "string<=100", "os": "string<=100", "appVersion": "string<=40" }`
+Request: `{ "licenseKey": "VNTS-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", "deviceId": "<uuid>", "deviceName": "string<=100", "os": "string<=100", "appVersion": "string<=40" }`
 Creates/updates the `devices` row for (license, deviceId). Response `200 { "token": "<jwt>" }`.
 
 ## POST /api/license/check
@@ -57,3 +57,20 @@ Restriction only ever comes from `computeLicenseStatus` (incl. admin override) i
 
 ## One-time key generation
 `npm run keys:generate` (scripts/generate-license-keys.ts) prints `LICENSE_SIGNING_PRIVATE_KEY` (base64 PKCS8 DER) and the public key. Put the private key only in the server env. Commit the public key into the POS at `src/main/license/public-key.ts`.
+
+## License key format
+`VNTS-` + 6 groups of 5 Crockford base32 characters (`0-9A-Z` without I, L, O, U), e.g. `VNTS-7K2QD-0M9XR-...`. That is 30 characters = 150 bits from `crypto.randomBytes`.
+The originally sketched `VNTS-XXXX-XXXX-XXXX-XXXX` (16 characters) only holds 80 bits, which is too weak for a bearer secret, so the key is longer.
+`normalizeKey` is tolerant: case, spaces, dashes and underscores are ignored and `O`/`I`/`L` are read as `0`/`1`/`1`; the sha256 hex of the normalized key is stored (`licenses.key_hash`), plus `key_last4` for display. The POS should treat the key as an opaque string (<= 100 chars) and send what the user typed.
+
+## Status rules (`computeLicenseStatus`)
+- Overrides first: `force_active` -> active, `force_restricted` -> restricted.
+- Stripe: `active`/`trialing` -> active. `past_due`/`unpaid` -> grace until `firstPaymentFailedAt + graceDays` (if null: falls back to `currentPeriodEnd`, else grace until now+graceDays; never restricted without a timestamp), then restricted. `canceled` -> active until `currentPeriodEnd`, grace for `graceDays`, then restricted. `incomplete`, `incomplete_expired`, no subscription -> restricted. Any unrecognised status (including `paused`) -> grace (`unknown_status`, now + graceDays), logged, never restricted.
+- Manual: active through the END of `manualPaidThrough` in America/Toronto (00:00 local the next day, DST-aware), then grace, then restricted. No date -> restricted.
+- Boundaries: state is `grace` while `now < graceEndsAt`; at exactly `graceEndsAt` it is `restricted`; at exactly the period end it flips from active to `grace`.
+- Revoked and unknown keys both return 401 `invalid_license`. A key whose org is restricted still receives a signed token with `state: "restricted"`.
+
+## Notes
+- Rate limiting is in-memory per serverless instance (best effort). Limits: 30/min/IP and 10/min/key for activate+check; 5 tickets/hour/key and 30/min/IP for tickets.
+- Tickets from the POS store `{ os, data: <diagnostics> }` in `tickets.diagnostics`; the screenshot goes to the private `ticket-attachments` bucket at `<org>/<ticket>/<uuid>-screenshot.png`.
+- `/api/health` cron: `0 6 */3 * *` runs on days 1, 4, 7, ... 31 of each month (not an exact 72h cadence; gap is 1-3 days at month end).

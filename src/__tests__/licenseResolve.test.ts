@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { resolveEffectiveLicense, type VerifiedTokenClaims } from '../shared/license'
+import {
+  resolveEffectiveLicense,
+  normalizeLicenseKeyInput,
+  type VerifiedTokenClaims
+} from '../shared/license'
 
 const DAY = 86400_000
 const T0 = new Date('2026-08-01T12:00:00Z')
@@ -151,5 +155,29 @@ describe('resolveEffectiveLicense', () => {
       })
       expect(r.state).toBe('active')
     })
+  })
+})
+
+describe('normalizeLicenseKeyInput', () => {
+  const canonical = 'VNTS-7K2QD-0M9XR-AB3CD-EF4GH-JK5MN-PQ6RS'
+  it.each([
+    [canonical],
+    [canonical.toLowerCase()],
+    ['  vnts 7k2qd 0m9xr ab3cd ef4gh jk5mn pq6rs  '],
+    ['VNTS7K2QD0M9XRAB3CDEF4GHJK5MNPQ6RS'],
+    ['vnts_7k2qd_om9xr_ab3cd_ef4gh_jk5mn_pq6rs'], // o read as 0
+    ['VNTS-7K2QD-0M9XR-AB3CD-EF4GH-JK5MN-PQ6RS\n']
+  ])('canonicalises %s', (input) => {
+    expect(normalizeLicenseKeyInput(input)).toBe(canonical)
+  })
+  it('maps I and L to 1', () => {
+    expect(normalizeLicenseKeyInput('vnts-il2qd-0m9xr-ab3cd-ef4gh-jk5mn-pq6rs')).toBe(
+      'VNTS-112QD-0M9XR-AB3CD-EF4GH-JK5MN-PQ6RS'
+    )
+  })
+  it('leaves non-matching input trimmed but otherwise untouched', () => {
+    expect(normalizeLicenseKeyInput('  KEY-1234 ')).toBe('KEY-1234')
+    expect(normalizeLicenseKeyInput('VNTS-AAAA-BBBB')).toBe('VNTS-AAAA-BBBB')
+    expect(normalizeLicenseKeyInput('')).toBe('')
   })
 })

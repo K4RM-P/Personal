@@ -29,3 +29,6 @@ Before release replace `EMBEDDED_LICENSE_PUBLIC_KEY_BASE64` with the production 
 - "See what will be sent" shows the exact JSON; when opened, that same object is what gets POSTed.
 - Sending: multipart POST to `${portalUrl}/api/tickets/from-device`; diagnostics capped to 256 KB by dropping the oldest log lines first.
 - Offline queue: `userData/support-queue/*.json` (+ `.png`). Network/5xx/429/device_not_activated retry at 1m, 5m, 30m, 2h, 6h (cap), honouring Retry-After; a tick runs every minute and on startup. Other 4xx are not retried (kept, marked failed). With no license key the report waits and is sent once activated.
+
+## License key input
+Keys are `VNTS-` + 6 groups of 5 Crockford base32 characters. The POS normalises what is typed or pasted (case, spaces, dashes, underscores ignored; O to 0, I/L to 1) via `normalizeLicenseKeyInput` before sending/storing; input that doesn't match the shape is sent trimmed as-is (the server treats it as opaque).

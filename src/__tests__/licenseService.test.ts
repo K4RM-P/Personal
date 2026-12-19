@@ -258,3 +258,17 @@ describe('LicenseService', () => {
     expect(m.svc.getStatus().hasKey).toBe(false)
   })
 })
+
+describe('LicenseService key normalisation', () => {
+  it('sends and stores the canonical key', async () => {
+    const h: { m?: ReturnType<typeof make> } = {}
+    const m = make({ responses: [ok(() => h.m!.tokenFor())] })
+    h.m = m
+    await m.svc.init()
+    m.svc.dispose()
+    const res = await m.svc.activate(' vnts 7k2qd 0m9xr ab3cd ef4gh jk5mn pq6rs ')
+    expect(res.ok).toBe(true)
+    expect(m.requests[0].body.licenseKey).toBe('VNTS-7K2QD-0M9XR-AB3CD-EF4GH-JK5MN-PQ6RS')
+    expect(res.status.keyLast4).toBe('6RS'.length ? 'PQ6RS'.slice(-4) : '')
+  })
+})

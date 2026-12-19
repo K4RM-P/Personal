@@ -75,7 +75,7 @@ export function SetupWizard(): React.JSX.Element {
               autoFocus
               value={licenseKey}
               onChange={(e) => setLicenseKey(e.target.value)}
-              placeholder="VNTS-XXXX-XXXX-XXXX-XXXX"
+              placeholder="VNTS-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"
               autoComplete="off"
               spellCheck={false}
               className="input font-mono"
