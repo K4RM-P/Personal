@@ -1,4 +1,5 @@
 import { app, shell, BrowserWindow, nativeImage, Menu, net } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { hostname } from 'os'
 import { join } from 'path'
 import { existsSync } from 'fs'
@@ -6,14 +7,19 @@ import http from 'http'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { getDb, closeDb } from './db/prisma'
-import { runPendingMigrations } from './db/migrate'
+import { listPendingMigrations, runPendingMigrations } from './db/migrate'
 import { registerAllHandlers } from './ipc'
 import { applyPendingRestoreIfStaged } from './backup/backupService'
 import { resolveDbFilePath } from './backup/dbPath'
 import { initDriveBackupScheduler } from './backup/driveBackupScheduler'
 import { buildBackupEnv } from './ipc/backupHandlers'
 import { initLogger, log } from './logging/logger'
-import { initAutoUpdater, setUpdateWindow } from './update/autoUpdate'
+import { UpdateService, type UpdaterLike } from './update/updateService'
+import { UpdateStore } from './update/updateStore'
+import { runStartupGuard } from './update/startupGuard'
+import { registerUpdateHandlers } from './ipc/updateHandlers'
+import { registerSupportHandlers } from './ipc/supportHandlers'
+import { IPC as IPC_CHANNELS } from '../shared/channels'
 import { initCustomerDisplayWindow, teardownCustomerDisplayWindow } from './customerDisplayWindow'
 import { initReportEmailScheduler } from './reports/reportEmailScheduler'
 import { initReportCsvExportScheduler } from './reports/reportCsvExportScheduler'
@@ -23,6 +29,8 @@ import {
 } from './customerDisplay/slideMediaStore'
 import { join as joinPath } from 'path'
 import { IPC } from '../shared/channels'
+import type { PrismaClient } from '@prisma/client'
+import type { UpdateStatus } from '../shared/types'
 import { LicenseService, DEFAULT_PORTAL_URL } from './license/licenseService'
 import { createSettingsLicenseStore, safeStorageCodec } from './license/licenseStore'
 import { setLicenseService } from './license/licenseRuntime'
@@ -73,7 +81,10 @@ function isDevServerReachable(url: string): Promise<boolean> {
   })
 }
 
-async function loadRenderer(mainWindow: BrowserWindow): Promise<void> {
+async function loadRenderer(
+  mainWindow: BrowserWindow,
+  query?: Record<string, string>
+): Promise<void> {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (is.dev && devUrl && (await isDevServerReachable(devUrl))) {
     await mainWindow.loadURL(devUrl)
@@ -82,7 +93,7 @@ async function loadRenderer(mainWindow: BrowserWindow): Promise<void> {
 
   const builtIndex = join(__dirname, '../renderer/index.html')
   if (existsSync(builtIndex)) {
-    await mainWindow.loadFile(builtIndex)
+    await mainWindow.loadFile(builtIndex, query ? { query } : undefined)
     return
   }
 
@@ -128,7 +139,7 @@ function installApplicationMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
-function createWindow(): BrowserWindow {
+function createWindow(query?: Record<string, string>): BrowserWindow {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 1100,
@@ -151,8 +162,57 @@ function createWindow(): BrowserWindow {
     return { action: 'deny' }
   })
 
-  void loadRenderer(mainWindow)
+  void loadRenderer(mainWindow, query)
   return mainWindow
+}
+
+function startLicenseService(db: PrismaClient): void {
+  // Licensing: opens on cached status; checks run in the background (never during a sale).
+  const licenseService = new LicenseService({
+    store: createSettingsLicenseStore(db),
+    codec: safeStorageCodec,
+    fetchFn: (url, init) => net.fetch(url, init as RequestInit) as never,
+    now: () => new Date(),
+    publicKeyBase64: getLicensePublicKey(),
+    defaultPortalUrl:
+      (import.meta.env.MAIN_VITE_PORTAL_URL as string | undefined)?.trim() || DEFAULT_PORTAL_URL,
+    appInfo: () => ({ version: app.getVersion(), deviceName: hostname(), os: describeOs() }),
+    saleTracker,
+    onStatusChanged: broadcastLicenseStatus
+  })
+  setLicenseService(licenseService)
+  void licenseService.init()
+}
+
+let windowForUpdates: BrowserWindow | null = null
+
+function broadcastUpdateStatus(status: UpdateStatus): void {
+  if (windowForUpdates && !windowForUpdates.isDestroyed()) {
+    windowForUpdates.webContents.send(IPC_CHANNELS.UPDATE_STATUS_CHANGED, status)
+  }
+}
+
+function createUpdateService(store: UpdateStore): UpdateService {
+  const updater = autoUpdater as unknown as UpdaterLike
+  // Test-only feed: baked in at build time ONLY when MAIN_VITE_E2E_UPDATE_URL is set while
+  // building an end-to-end test installer. Release builds never set it, so the bundler
+  // drops this block (CI greps the bundle for the marker to prove it).
+  const e2eFeed = import.meta.env.MAIN_VITE_E2E_UPDATE_URL as string | undefined
+  if (e2eFeed) {
+    log('UPDATE', { source: 'e2e-update-feed', message: `TEST FEED ${e2eFeed}` })
+    autoUpdater.setFeedURL({ provider: 'generic', url: e2eFeed })
+  }
+  const service = new UpdateService({
+    updater,
+    store,
+    sales: saleTracker,
+    currentVersion: app.getVersion(),
+    enabled: !is.dev,
+    onStatus: broadcastUpdateStatus,
+    log: (details) => log('UPDATE', details)
+  })
+  app.on('before-quit', () => service.onBeforeQuit())
+  return service
 }
 
 app.whenReady().then(async () => {
@@ -177,10 +237,45 @@ app.whenReady().then(async () => {
   if (restore.applied) log('RESTORE_STAGED', { dbFilePath: resolveDbFilePath() })
 
   const db = getDb()
-  if (!is.dev) {
-    await runPendingMigrations(db)
+  const updateStore = new UpdateStore(join(app.getPath('userData'), 'update-state.json'))
+
+  // Before the app is usable: back up the DB when the version changed, run migrations, and
+  // restore the backup if a migration fails (see update/startupGuard.ts). Dev builds keep
+  // their old behaviour (schema managed with the Prisma CLI).
+  const guard = is.dev
+    ? ({ ok: true } as const)
+    : await runStartupGuard({
+        currentVersion: app.getVersion(),
+        dbPath: resolveDbFilePath(),
+        backupDir: join(app.getPath('userData'), 'pre-update-backups'),
+        store: updateStore,
+        countPendingMigrations: async () => (await listPendingMigrations(db)).length,
+        runMigrations: () => runPendingMigrations(db),
+        closeDb,
+        log: (details) => log(details.event === 'migration-failed' ? 'ERROR' : 'UPDATE', details)
+      })
+
+  const updateService = createUpdateService(updateStore)
+
+  if (!guard.ok) {
+    // Never start the normal app on a half-migrated database. The DB has been put back to
+    // its pre-update state (or left untouched); show a safe screen with Report a problem,
+    // and keep the updater running so a fixed release can still arrive.
+    log('ERROR', { source: 'startupGuard', message: guard.error, restored: guard.restored })
+    await closeDb()
+    const safeDb = getDb()
+    registerSupportHandlers(safeDb)
+    registerUpdateHandlers(updateService, updateStore)
+    startLicenseService(safeDb)
+    installApplicationMenu()
+    const failedWindow = createWindow({ updateFailed: '1', restored: guard.restored ? '1' : '0' })
+    windowForUpdates = failedWindow
+    updateService.start()
+    return
   }
+
   registerAllHandlers(db)
+  registerUpdateHandlers(updateService, updateStore)
 
   process.on('uncaughtException', (error) => {
     log('ERROR', { message: error.message, stack: error.stack, source: 'uncaughtException' })
@@ -192,25 +287,12 @@ app.whenReady().then(async () => {
     })
   })
 
-  // Licensing: opens on cached status; checks run in the background (never during a sale).
-  const licenseService = new LicenseService({
-    store: createSettingsLicenseStore(db),
-    codec: safeStorageCodec,
-    fetchFn: (url, init) => net.fetch(url, init as RequestInit) as never,
-    now: () => new Date(),
-    publicKeyBase64: getLicensePublicKey(),
-    defaultPortalUrl:
-      (import.meta.env.MAIN_VITE_PORTAL_URL as string | undefined)?.trim() || DEFAULT_PORTAL_URL,
-    appInfo: () => ({ version: app.getVersion(), deviceName: hostname(), os: describeOs() }),
-    saleTracker,
-    onStatusChanged: broadcastLicenseStatus
-  })
-  setLicenseService(licenseService)
-  void licenseService.init()
+  startLicenseService(db)
 
   installApplicationMenu()
 
   const mainWindow = createWindow()
+  windowForUpdates = mainWindow
 
   // Second, customer-facing kiosk window (no-op when only one display is present).
   initCustomerDisplayWindow(db)
@@ -222,19 +304,14 @@ app.whenReady().then(async () => {
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) {
-      const newWindow = createWindow()
-      // Keep the updater pointed at whichever window is actually on screen, so status
-      // broadcasts (banner/settings card) don't try to reach the destroyed original.
-      setUpdateWindow(newWindow)
+      // Keep status broadcasts pointed at whichever window is actually on screen.
+      windowForUpdates = createWindow()
     }
   })
 
-  // Checks GitHub Releases for a newer signed build and downloads it in the background;
-  // installing only ever happens on quit/restart (see main/update/autoUpdate.ts), never
-  // mid-session, so an update landing never interrupts an in-progress sale. Always called
-  // (dev included) — it registers the update:* IPC handlers the renderer polls
-  // unconditionally; the real autoUpdater wiring inside is itself gated on !is.dev.
-  initAutoUpdater(mainWindow)
+  // Background updater: checks 30 s after startup, then every 4 h; downloads quietly and
+  // installs only when no sale is open (see update/updateService.ts).
+  updateService.start()
 
   // Polls for a due scheduled report-digest email and sends it — see
   // main/reports/reportEmailScheduler.ts. Fire-and-forget, same lifecycle as

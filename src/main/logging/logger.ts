@@ -25,6 +25,7 @@ export type LogEventType =
   | 'CUSTOMER_DATA_DELETED'
   | 'CUSTOMER_CSV_IMPORTED'
   | 'ALL_DATA_DELETED'
+  | 'UPDATE'
   | 'ERROR'
 
 const RETENTION_DAYS = 90

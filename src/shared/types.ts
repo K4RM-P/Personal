@@ -726,10 +726,46 @@ export interface ReaderStatus {
 
 export type UpdateState = 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'error'
 
+/** Live status of the background updater (main -> renderer). Manager-only on screen. */
 export interface UpdateStatus {
   state: UpdateState
+  /** Version being downloaded / ready to install. */
   version?: string
+  /** Download progress 0-100 while state is 'downloading'. */
+  percent?: number
+  /** Last error message. Shown only on the Manager's update screen, never to cashiers. */
   error?: string
+}
+
+/** Everything the Settings > Updates screen needs in one snapshot. */
+export interface UpdateOverview {
+  status: UpdateStatus
+  currentVersion: string
+  channel: 'stable' | 'early'
+  /** ISO time of the last completed check, or null if none yet. */
+  lastCheckAt: string | null
+  /** Result of the last check. */
+  lastCheckResult: 'up_to_date' | 'update_found' | 'error' | null
+  lastError: string | null
+  /** True while a sale is open: "Restart and update now" must be disabled. */
+  saleInProgress: boolean
+  /** False in dev builds, where there is no update feed. */
+  updatesAvailableInThisBuild: boolean
+  settings: UpdateSettings
+}
+
+export interface UpdateSettings {
+  /** Install a downloaded update between 1:00 and 5:00 AM when no sale has been open for 30 min. */
+  installAfterHours: boolean
+  /** Receive prereleases (maps to electron-updater allowPrerelease). */
+  getUpdatesEarly: boolean
+}
+
+/** One-time "Updated to vX" toast shown after a successful update. */
+export interface UpdatedToast {
+  version: string
+  /** Short plain-text "What's new" taken from the release notes, or null. */
+  notes: string | null
 }
 
 // ---------------------------------------------------------------------------

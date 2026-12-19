@@ -79,6 +79,9 @@ import type {
   ProcessRefundPayload,
   ProcessRefundResult,
   UpdateStatus,
+  UpdateOverview,
+  UpdateSettings,
+  UpdatedToast,
   DebtBreakdown,
   BlisterPack,
   CreateBlisterPackInput,
@@ -492,10 +495,19 @@ const api = {
     process: (payload: ProcessRefundPayload): Promise<ProcessRefundResult> =>
       ipcRenderer.invoke(IPC.REFUND_PROCESS, payload)
   },
+  app: {
+    getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION)
+  },
   update: {
-    checkNow: (): Promise<void> => ipcRenderer.invoke(IPC.UPDATE_CHECK_NOW),
-    installNow: (): Promise<void> => ipcRenderer.invoke(IPC.UPDATE_INSTALL_NOW),
+    checkNow: (): Promise<UpdateOverview> => ipcRenderer.invoke(IPC.UPDATE_CHECK_NOW),
+    installNow: (): Promise<
+      { ok: true } | { ok: false; reason: 'sale_in_progress' | 'not_ready' | 'disabled' }
+    > => ipcRenderer.invoke(IPC.UPDATE_INSTALL_NOW),
     getStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke(IPC.UPDATE_GET_STATUS),
+    getOverview: (): Promise<UpdateOverview> => ipcRenderer.invoke(IPC.UPDATE_GET_OVERVIEW),
+    setSettings: (patch: Partial<UpdateSettings>): Promise<UpdateSettings> =>
+      ipcRenderer.invoke(IPC.UPDATE_SET_SETTINGS, patch),
+    takeToast: (): Promise<UpdatedToast | null> => ipcRenderer.invoke(IPC.UPDATE_TAKE_TOAST),
     /** Subscribe to update status changes. Returns an unsubscribe function. */
     onStatusChanged: (callback: (status: UpdateStatus) => void): (() => void) => {
       const listener = (_e: unknown, status: UpdateStatus): void => callback(status)

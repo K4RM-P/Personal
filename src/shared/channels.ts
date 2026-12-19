@@ -188,6 +188,10 @@ export const IPC = {
   UPDATE_INSTALL_NOW: 'update:installNow',
   UPDATE_GET_STATUS: 'update:getStatus',
   UPDATE_STATUS_CHANGED: 'update:statusChanged',
+  UPDATE_GET_OVERVIEW: 'update:getOverview',
+  UPDATE_SET_SETTINGS: 'update:setSettings',
+  UPDATE_TAKE_TOAST: 'update:takeToast',
+  APP_GET_VERSION: 'app:getVersion',
 
   // Customer-facing display (second screen)
   CUSTOMER_DISPLAY_PUSH: 'customer-display:push',
