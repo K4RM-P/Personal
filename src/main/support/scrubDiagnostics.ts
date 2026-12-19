@@ -54,13 +54,17 @@ export function isSensitiveKey(key: string): boolean {
   if (tokens.some((t) => SENSITIVE_KEY_TOKENS.has(t))) return true
   // first/last/full + name (but not deviceName / driveName)
   for (let i = 1; i < tokens.length; i++) {
-    if (tokens[i] === 'name' && ['first', 'last', 'full', 'given', 'family'].includes(tokens[i - 1]))
+    if (
+      tokens[i] === 'name' &&
+      ['first', 'last', 'full', 'given', 'family'].includes(tokens[i - 1])
+    )
       return true
   }
   return false
 }
 
-const CUSTOMER_CONTEXT = /\b(customer|patient|client|rx|prescription|tab|ledger|credit|balance|debt|loyalty|pickup|dispens\w*|blister)\b/i
+const CUSTOMER_CONTEXT =
+  /\b(customer|patient|client|rx|prescription|tab|ledger|credit|balance|debt|loyalty|pickup|dispens\w*|blister)\b/i
 
 const EMAIL_RE = /[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g
 const POSTAL_RE = /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d\b/gi
@@ -131,12 +135,7 @@ function scrubTextInternal(text: string, nameRe: RegExp | null, counter: { n: nu
   out = replaceCounting(out, EMAIL_RE, '[email]', counter)
   out = replaceCounting(out, USER_PATH_RE, (m) => m.replace(/[^\\/]+$/, '[user]'), counter)
   // Cards before phones so a PAN isn't half-eaten as a phone number.
-  out = replaceCounting(
-    out,
-    CARD_RE,
-    (m) => (luhn(m.replace(/\D/g, '')) ? '[card]' : m),
-    counter
-  )
+  out = replaceCounting(out, CARD_RE, (m) => (luhn(m.replace(/\D/g, '')) ? '[card]' : m), counter)
   out = replaceCounting(out, DIN_RE, 'DIN [redacted]', counter)
   // Phones and postal codes first so the address pattern (digits + words + suffix) can't swallow them.
   out = replaceCounting(out, PHONE_RE, '[phone]', counter)

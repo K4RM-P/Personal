@@ -1,6 +1,9 @@
 import { generateKeyPairSync, sign, createHmac } from 'node:crypto'
 
-export function makeKeys(): { publicKeyBase64: string; privateKey: ReturnType<typeof generateKeyPairSync>['privateKey'] } {
+export function makeKeys(): {
+  publicKeyBase64: string
+  privateKey: ReturnType<typeof generateKeyPairSync>['privateKey']
+} {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   return {
     publicKeyBase64: publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),

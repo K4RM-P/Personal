@@ -1,4 +1,9 @@
-import { LICENSE_RESTRICTED_CODE, LICENSE_RESTRICTED_MESSAGE, isLicenseActionAllowed, type LicenseAction } from '../../shared/license'
+import {
+  LICENSE_RESTRICTED_CODE,
+  LICENSE_RESTRICTED_MESSAGE,
+  isLicenseActionAllowed,
+  type LicenseAction
+} from '../../shared/license'
 import type { LicenseService } from './licenseService'
 import { saleTracker } from './saleTracker'
 

@@ -1,7 +1,24 @@
 import { describe, it, expect } from 'vitest'
-import { scrubText, scrubLogLines, scrubStructured, scrubDiagnostics, isSensitiveKey } from '../main/support/scrubDiagnostics'
+import {
+  scrubText,
+  scrubLogLines,
+  scrubStructured,
+  scrubDiagnostics,
+  isSensitiveKey
+} from '../main/support/scrubDiagnostics'
 
-const ctx = { knownNames: ['Jane Doe', 'Jane', 'Doe', 'Mohammed Al-Rashid', 'Mohammed', 'Al-Rashid', 'Li Wei', 'Wei'] }
+const ctx = {
+  knownNames: [
+    'Jane Doe',
+    'Jane',
+    'Doe',
+    'Mohammed Al-Rashid',
+    'Mohammed',
+    'Al-Rashid',
+    'Li Wei',
+    'Wei'
+  ]
+}
 const t = (s: string): string => scrubText(s, ctx).value
 
 describe('scrubText', () => {
@@ -91,9 +108,33 @@ describe('scrubText', () => {
 
 describe('structured scrubbing', () => {
   it('flags sensitive keys', () => {
-    for (const k of ['customerName', 'firstName', 'last_name', 'fullName', 'phone', 'phoneNormalized', 'email', 'address', 'postalCode', 'ledgerEntries', 'balanceCents', 'tabBalance', 'creditLimit', 'din', 'notes'])
+    for (const k of [
+      'customerName',
+      'firstName',
+      'last_name',
+      'fullName',
+      'phone',
+      'phoneNormalized',
+      'email',
+      'address',
+      'postalCode',
+      'ledgerEntries',
+      'balanceCents',
+      'tabBalance',
+      'creditLimit',
+      'din',
+      'notes'
+    ])
       expect(isSensitiveKey(k), k).toBe(true)
-    for (const k of ['deviceName', 'driveName', 'appVersion', 'state', 'sizeBytes', 'lastBackup', 'status'])
+    for (const k of [
+      'deviceName',
+      'driveName',
+      'appVersion',
+      'state',
+      'sizeBytes',
+      'lastBackup',
+      'status'
+    ])
       expect(isSensitiveKey(k), k).toBe(false)
   })
 
@@ -133,14 +174,24 @@ describe('structured scrubbing', () => {
 
 describe('log lines', () => {
   it('scrubs JSON log lines structurally and as text', () => {
-    const line = JSON.stringify({ timestamp: '2026-07-29T10:00:00Z', type: 'ERROR', customerName: 'Somebody Unlisted', message: 'failed for Jane Doe 519-555-0100' })
+    const line = JSON.stringify({
+      timestamp: '2026-07-29T10:00:00Z',
+      type: 'ERROR',
+      customerName: 'Somebody Unlisted',
+      message: 'failed for Jane Doe 519-555-0100'
+    })
     const [out] = scrubLogLines([line], ctx).value
     expect(out).not.toMatch(/Somebody|Jane|Doe|519/)
     expect(out).toContain('"type":"ERROR"')
     expect(out).toContain('2026-07-29T10:00:00Z')
   })
   it('scrubs tab/credit details in log lines', () => {
-    const line = JSON.stringify({ type: 'CREDIT', ledgerEntries: [{ balance: 900 }], balanceCents: 900, customerId: 4 })
+    const line = JSON.stringify({
+      type: 'CREDIT',
+      ledgerEntries: [{ balance: 900 }],
+      balanceCents: 900,
+      customerId: 4
+    })
     const [out] = scrubLogLines([line], ctx).value
     expect(out).not.toMatch(/\b900\b/)
   })
@@ -155,7 +206,10 @@ describe('log lines', () => {
 describe('scrubDiagnostics', () => {
   it('scrubs both halves and sums redactions', () => {
     const r = scrubDiagnostics(
-      { structured: { appVersion: '1', customerName: 'x' }, logLines: ['Jane called 519-555-0100'] },
+      {
+        structured: { appVersion: '1', customerName: 'x' },
+        logLines: ['Jane called 519-555-0100']
+      },
       ctx
     )
     expect(r.structured).toEqual({ appVersion: '1', customerName: '[redacted]' })

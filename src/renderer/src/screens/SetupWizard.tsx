@@ -13,6 +13,10 @@ export function SetupWizard(): React.JSX.Element {
   const [showPassword, setShowPassword] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
+  // Step 2 (optional): activate a license key. The Manager session already exists in main by
+  // then, which is what the Manager-only license:activate handler requires.
+  const [pendingUser, setPendingUser] = React.useState<Parameters<typeof setUser>[0]>(null)
+  const [licenseKey, setLicenseKey] = React.useState('')
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
@@ -28,10 +32,73 @@ export function SetupWizard(): React.JSX.Element {
         setError(result.error)
         return
       }
-      setUser(result.user)
+      setPendingUser(result.user)
     } finally {
       setBusy(false)
     }
+  }
+
+  const handleActivate = async (e: React.FormEvent): Promise<void> => {
+    e.preventDefault()
+    setError(null)
+    if (!licenseKey.trim()) return setError('Enter your license key, or skip for now.')
+    setBusy(true)
+    try {
+      const res = await window.api.license.activate(licenseKey)
+      if (!res.ok) {
+        setError(res.error ?? 'Activation failed.')
+        return
+      }
+      setUser(pendingUser)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Activation failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (pendingUser) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-[var(--background)]">
+        <Card className="w-[420px] space-y-4 p-8 shadow-lg">
+          <div className="text-center">
+            <img src={vantisLogo} alt="VantisPOS" className="mx-auto mb-3 h-auto w-72 max-w-full" />
+            <h2 className="text-base font-semibold text-[var(--foreground)]">Activate your license</h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Enter the license key from Vantis. You can skip this and activate later in Settings →
+              License. You have 30 days.
+            </p>
+          </div>
+          {error && <Alert variant="error">{error}</Alert>}
+          <form onSubmit={(e) => void handleActivate(e)} className="space-y-3">
+            <input
+              autoFocus
+              value={licenseKey}
+              onChange={(e) => setLicenseKey(e.target.value)}
+              placeholder="VNTS-XXXX-XXXX-XXXX-XXXX"
+              autoComplete="off"
+              spellCheck={false}
+              className="input font-mono"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="btn-primary w-full rounded-[var(--radius)] bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] transition-colors duration-150 hover:bg-[var(--primary-hover)] disabled:opacity-50"
+            >
+              {busy ? 'Activating…' : 'Activate & Continue'}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setUser(pendingUser)}
+              className="min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] px-3 text-sm text-[var(--foreground)] hover:bg-[var(--muted)]"
+            >
+              Skip for now
+            </button>
+          </form>
+        </Card>
+      </div>
+    )
   }
 
   return (

@@ -46,7 +46,10 @@ async function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T
 
 async function loadCustomerNames(db: PrismaClient): Promise<string[]> {
   try {
-    const rows = await db.customer.findMany({ select: { firstName: true, lastName: true }, take: 50000 })
+    const rows = await db.customer.findMany({
+      select: { firstName: true, lastName: true },
+      take: 50000
+    })
     const names: string[] = []
     for (const r of rows) {
       names.push(`${r.firstName} ${r.lastName}`.trim(), r.firstName, r.lastName)
@@ -129,7 +132,10 @@ export async function collectScrubbedDiagnostics(
   const { logs, ...structured } = raw
   const scrubbed = scrubDiagnostics({ structured, logLines: logs }, { knownNames })
   return {
-    diagnostics: { ...(scrubbed.structured as unknown as Omit<SupportDiagnostics, 'logs'>), logs: scrubbed.logLines },
+    diagnostics: {
+      ...(scrubbed.structured as unknown as Omit<SupportDiagnostics, 'logs'>),
+      logs: scrubbed.logLines
+    },
     redactions: scrubbed.redactions
   }
 }

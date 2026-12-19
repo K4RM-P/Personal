@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { friendlyErrorMessage } from '@shared/license'
 import { UploadCloud, CheckCircle2, PackageCheck } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription } from './ui/Card'
 import { Alert } from './ui/Alert'
@@ -47,7 +48,7 @@ function StepIndicator({ phase }: { phase: Phase }): React.JSX.Element {
 }
 
 function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback
+  return friendlyErrorMessage(err, fallback)
 }
 
 export function McKessonCatalogTab(): React.JSX.Element {

@@ -1,7 +1,18 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { ALL_LICENSE_ACTIONS, isLicenseActionAllowed, isLicenseRestrictedError, friendlyErrorMessage, LICENSE_RESTRICTED_MESSAGE, type LicenseAction } from '../shared/license'
+import {
+  ALL_LICENSE_ACTIONS,
+  isLicenseActionAllowed,
+  isLicenseRestrictedError,
+  friendlyErrorMessage,
+  LICENSE_RESTRICTED_MESSAGE,
+  type LicenseAction
+} from '../shared/license'
 import { SaleTracker, SALE_IN_PROGRESS_TTL_MS } from '../main/license/saleTracker'
-import { assertLicenseAllows, setLicenseService, LicenseRestrictedError } from '../main/license/licenseRuntime'
+import {
+  assertLicenseAllows,
+  setLicenseService,
+  LicenseRestrictedError
+} from '../main/license/licenseRuntime'
 import { saleTracker } from '../main/license/saleTracker'
 import type { LicenseService } from '../main/license/licenseService'
 
@@ -20,20 +31,26 @@ describe('isLicenseActionAllowed matrix', () => {
       expect(isLicenseActionAllowed('restricted', a, { saleInProgress: false })).toBe(false)
     }
   })
-  it('restricted, sale in progress: only that sale\'s own steps pass', () => {
+  it("restricted, sale in progress: only that sale's own steps pass", () => {
     for (const a of ALL_LICENSE_ACTIONS) {
-      expect(isLicenseActionAllowed('restricted', a, { saleInProgress: true })).toBe(inSale.includes(a))
+      expect(isLicenseActionAllowed('restricted', a, { saleInProgress: true })).toBe(
+        inSale.includes(a)
+      )
     }
     // refunds and catalogue changes are never part of finishing a sale
     expect(isLicenseActionAllowed('restricted', 'refund', { saleInProgress: true })).toBe(false)
-    expect(isLicenseActionAllowed('restricted', 'catalog.edit', { saleInProgress: true })).toBe(false)
-    expect(isLicenseActionAllowed('restricted', 'catalog.import', { saleInProgress: true })).toBe(false)
+    expect(isLicenseActionAllowed('restricted', 'catalog.edit', { saleInProgress: true })).toBe(
+      false
+    )
+    expect(isLicenseActionAllowed('restricted', 'catalog.import', { saleInProgress: true })).toBe(
+      false
+    )
   })
 })
 
 describe('SaleTracker', () => {
   it('tracks begin/end and fires idle listeners on end only', () => {
-    let t = 0
+    const t = 0
     const s = new SaleTracker(() => t)
     let idle = 0
     s.onIdle(() => idle++)
@@ -61,7 +78,8 @@ describe('SaleTracker', () => {
 })
 
 describe('assertLicenseAllows (main-process guard)', () => {
-  const fake = (state: string): LicenseService => ({ getStatus: () => ({ state }) }) as unknown as LicenseService
+  const fake = (state: string): LicenseService =>
+    ({ getStatus: () => ({ state }) }) as unknown as LicenseService
   afterEach(() => {
     setLicenseService(null)
     saleTracker.end()

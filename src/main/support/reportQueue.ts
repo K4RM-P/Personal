@@ -1,4 +1,12 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+  existsSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { SupportQueueStatus, SupportSeverity, SupportSubmitResult } from '../../shared/types'
@@ -32,7 +40,11 @@ export interface PendingReport {
 type FetchLike = (
   url: string,
   init: { method: string; headers: Record<string, string>; body: Buffer; signal?: AbortSignal }
-) => Promise<{ status: number; headers: { get(name: string): string | null }; json(): Promise<unknown> }>
+) => Promise<{
+  status: number
+  headers: { get(name: string): string | null }
+  json(): Promise<unknown>
+}>
 
 export interface ReportQueueDeps {
   dir: string
@@ -120,7 +132,14 @@ export class ReportQueue {
         diagnostics: report.diagnosticsJson
       },
       screenshot
-        ? [{ name: 'screenshot', filename: 'screenshot.png', contentType: 'image/png', data: screenshot }]
+        ? [
+            {
+              name: 'screenshot',
+              filename: 'screenshot.png',
+              contentType: 'image/png',
+              data: screenshot
+            }
+          ]
         : []
     )
     const controller = new AbortController()
@@ -219,7 +238,8 @@ export class ReportQueue {
     }
     // Persist first: a crash mid-send must not lose the report.
     this.write(report)
-    if (report.hasScreenshot && input.screenshot) writeFileSync(this.pngPath(report.id), input.screenshot)
+    if (report.hasScreenshot && input.screenshot)
+      writeFileSync(this.pngPath(report.id), input.screenshot)
 
     const outcome = await this.attempt(report)
     this.applyOutcome(report, outcome)

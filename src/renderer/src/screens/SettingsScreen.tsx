@@ -15,6 +15,7 @@ import { CustomerDisplaySettingsCard } from '../components/CustomerDisplaySettin
 import { ReportEmailSettingsCard } from '../components/ReportEmailSettingsCard'
 import { ReportCsvExportSettingsCard } from '../components/ReportCsvExportSettingsCard'
 import { UpdateSettingsCard } from '../components/UpdateSettingsCard'
+import { LicenseSettingsCard } from '../components/LicenseSettingsCard'
 import { BackupModal } from '../components/BackupModal'
 import { GoogleDriveBackupCard } from '../components/GoogleDriveBackupCard'
 import { RestoreBackupModal } from '../components/RestoreBackupModal'
@@ -173,6 +174,7 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
     'complete products sales',
     'export folder'
   ],
+  license: ['license', 'subscription', 'activate', 'activation', 'key', 'vantis', 'billing', 'portal'],
   updates: ['software update', 'update', 'auto update', 'version', 'install update'],
   testMode: ['test mode', 'ipc error', 'force reject', 'debug', 'simulate error']
 }
@@ -207,7 +209,7 @@ const TIER_SECTIONS: Record<SettingsTier, string[]> = {
     'reportEmail',
     'reportCsvExport'
   ],
-  system: ['updates', 'testMode']
+  system: ['license', 'updates', 'testMode']
 }
 
 export function SettingsScreen() {
@@ -1498,6 +1500,8 @@ export function SettingsScreen() {
               {TIER_LABELS.system.description}
             </p>
           </div>
+
+          {sectionVisible('license') && <LicenseSettingsCard />}
 
           {sectionVisible('updates') && <UpdateSettingsCard />}
 

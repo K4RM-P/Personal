@@ -3,12 +3,7 @@ import type { VerifiedTokenClaims } from '../../shared/license'
 import type { LicenseState } from '../../shared/types'
 
 export type VerifyFailure =
-  | 'malformed'
-  | 'bad_algorithm'
-  | 'bad_signature'
-  | 'wrong_device'
-  | 'expired'
-  | 'bad_claims'
+  'malformed' | 'bad_algorithm' | 'bad_signature' | 'wrong_device' | 'expired' | 'bad_claims'
 
 export type VerifyResult =
   | { ok: true; claims: VerifiedTokenClaims & { org?: string; dev: string; iat?: number } }

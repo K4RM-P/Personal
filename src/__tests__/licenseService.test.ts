@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { describe, it, expect } from 'vitest'
 import { LicenseService, normalizePortalUrl } from '../main/license/licenseService'
 import { SaleTracker } from '../main/license/saleTracker'
@@ -18,13 +19,20 @@ const codec = (available = true): SecretCodec => ({
   }
 })
 
-function make(opts: { available?: boolean; responses?: Array<(path: string, body: Record<string, unknown>) => { status: number; json: unknown } | 'throw'>; clock?: { t: number } } = {}) {
+function make(
+  opts: {
+    available?: boolean
+    responses?: Array<
+      (path: string, body: Record<string, unknown>) => { status: number; json: unknown } | 'throw'
+    >
+    clock?: { t: number }
+  } = {}
+) {
   const store = mem()
   const clock = opts.clock ?? { t: Date.parse('2026-08-01T12:00:00Z') }
   const sale = new SaleTracker(() => clock.t)
   const requests: { path: string; body: Record<string, unknown> }[] = []
   const queue = [...(opts.responses ?? [])]
-  let deviceId = ''
   const svc = new LicenseService({
     store,
     codec: codec(opts.available ?? true),
@@ -44,8 +52,8 @@ function make(opts: { available?: boolean; responses?: Array<(path: string, body
       return { status: r.status, json: async () => r.json }
     }
   })
-  const tokenFor = (extra: Record<string, unknown> = {}): string => signToken(keys.privateKey, claims(svc.getDeviceId() || deviceId, new Date(clock.t), extra))
-  void deviceId
+  const tokenFor = (extra: Record<string, unknown> = {}): string =>
+    signToken(keys.privateKey, claims(svc.getDeviceId(), new Date(clock.t), extra))
   return { svc, store, clock, sale, requests, tokenFor }
 }
 
@@ -57,7 +65,12 @@ describe('LicenseService', () => {
     await svc.init()
     svc.dispose()
     const s = svc.getStatus()
-    expect(s).toMatchObject({ state: 'grace', reason: 'not_activated', hasKey: false, banner: 'not_activated' })
+    expect(s).toMatchObject({
+      state: 'grace',
+      reason: 'not_activated',
+      hasKey: false,
+      banner: 'not_activated'
+    })
     expect(s.deviceId).toMatch(/^[0-9a-f-]{36}$/)
     expect(store.data.get('license.firstLaunchAt')).toBeTruthy()
     expect(store.data.get('license.deviceId')).toBe(s.deviceId)
@@ -83,11 +96,18 @@ describe('LicenseService', () => {
     expect(JSON.stringify(res.status)).not.toContain('VNTS-AAAA')
     expect(m.store.data.get('license.keyEnc')).toBe('ENC:VNTS-AAAA-BBBB-CCCC-WXYZ')
     expect(m.requests[0].path).toBe('/api/license/activate')
-    expect(m.requests[0].body).toMatchObject({ licenseKey: 'VNTS-AAAA-BBBB-CCCC-WXYZ', deviceName: 'PC' })
+    expect(m.requests[0].body).toMatchObject({
+      licenseKey: 'VNTS-AAAA-BBBB-CCCC-WXYZ',
+      deviceName: 'PC'
+    })
   })
 
   it('activation failure keeps previous state and gives a friendly message', async () => {
-    const m = make({ responses: [() => ({ status: 401, json: { error: { code: 'invalid_license', message: 'x' } } })] })
+    const m = make({
+      responses: [
+        () => ({ status: 401, json: { error: { code: 'invalid_license', message: 'x' } } })
+      ]
+    })
     await m.svc.init()
     m.svc.dispose()
     const res = await m.svc.activate('BADKEY')
@@ -128,7 +148,11 @@ describe('LicenseService', () => {
   }
 
   it('check: offline/5xx/invalid never downgrade state', async () => {
-    const m = await activated(['throw', () => ({ status: 500, json: {} }), () => ({ status: 401, json: { error: { code: 'invalid_license', message: '' } } })])
+    const m = await activated([
+      'throw',
+      () => ({ status: 500, json: {} }),
+      () => ({ status: 401, json: { error: { code: 'invalid_license', message: '' } } })
+    ])
     for (let i = 0; i < 3; i++) {
       const r = await m.svc.checkNow()
       expect(r.deferred).toBe(false)
@@ -144,7 +168,12 @@ describe('LicenseService', () => {
       responses: [
         () => ({ status: 200, json: { token: h.m!.tokenFor() } }), // initial activate
         () => ({ status: 404, json: { error: { code: 'device_not_activated', message: '' } } }), // check
-        () => ({ status: 200, json: { token: h.m!.tokenFor({ state: 'grace', graceEndsAt: soon(), reason: 'payment_failed' }) } })
+        () => ({
+          status: 200,
+          json: {
+            token: h.m!.tokenFor({ state: 'grace', graceEndsAt: soon(), reason: 'payment_failed' })
+          }
+        })
       ]
     })
     h.m = m
@@ -159,7 +188,12 @@ describe('LicenseService', () => {
 
   it('defers checks while a sale is in progress, then runs when it completes', async () => {
     const h: { m?: ReturnType<typeof make> } = {}
-    const m = make({ responses: [() => ({ status: 200, json: { token: h.m!.tokenFor() } }), () => ({ status: 200, json: { token: h.m!.tokenFor() } })] })
+    const m = make({
+      responses: [
+        () => ({ status: 200, json: { token: h.m!.tokenFor() } }),
+        () => ({ status: 200, json: { token: h.m!.tokenFor() } })
+      ]
+    })
     h.m = m
     await m.svc.init()
     m.svc.dispose()
@@ -176,12 +210,22 @@ describe('LicenseService', () => {
 
   it('a restricted token restricts; offline after expiry falls back to grace then offline_too_long', async () => {
     const h: { m?: ReturnType<typeof make> } = {}
-    const m = make({ responses: [() => ({ status: 200, json: { token: h.m!.tokenFor({ state: 'restricted', reason: 'subscription_canceled' }) } })] })
+    const m = make({
+      responses: [
+        () => ({
+          status: 200,
+          json: { token: h.m!.tokenFor({ state: 'restricted', reason: 'subscription_canceled' }) }
+        })
+      ]
+    })
     h.m = m
     await m.svc.init()
     m.svc.dispose()
     await m.svc.activate('KEY-1234')
-    expect(m.svc.getStatus()).toMatchObject({ state: 'restricted', reason: 'subscription_canceled' })
+    expect(m.svc.getStatus()).toMatchObject({
+      state: 'restricted',
+      reason: 'subscription_canceled'
+    })
     m.clock.t += 8 * 86400_000
     expect(m.svc.getStatus()).toMatchObject({ state: 'grace', reason: 'offline', offline: true })
     m.clock.t += 23 * 86400_000
@@ -198,7 +242,10 @@ describe('LicenseService', () => {
     m.svc.dispose()
     expect((await m.svc.setPortalUrlOverride('nope')).ok).toBe(false)
     expect((await m.svc.setPortalUrlOverride('http://localhost:3000')).ok).toBe(true)
-    expect(m.svc.getStatus()).toMatchObject({ portalUrl: 'http://localhost:3000', portalUrlOverride: 'http://localhost:3000' })
+    expect(m.svc.getStatus()).toMatchObject({
+      portalUrl: 'http://localhost:3000',
+      portalUrlOverride: 'http://localhost:3000'
+    })
     await m.svc.setPortalUrlOverride('')
     expect(m.svc.getStatus().portalUrl).toBe('http://portal.test')
   })

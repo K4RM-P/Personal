@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { friendlyErrorMessage } from '@shared/license'
 import { Banknote, CreditCard, Send, HeartHandshake, ChevronLeft } from 'lucide-react'
 import { Card, CardTitle, CardDescription } from './ui/Card'
 import { Alert } from './ui/Alert'
@@ -60,7 +61,7 @@ export function RefundWorkflowModal({
         setCustomerEmail(detail.customer?.email || detail.email || '')
         setStep('scope')
       } catch (err) {
-        setLoadError(err instanceof Error ? err.message : 'Failed to load sale.')
+        setLoadError(friendlyErrorMessage(err, 'Failed to load sale.'))
       }
     })()
   }, [transactionId])
@@ -151,7 +152,7 @@ export function RefundWorkflowModal({
       setSuccessMessage(messages[type])
       setStep('success')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Refund failed.')
+      setError(friendlyErrorMessage(err, 'Refund failed.'))
     } finally {
       setProcessing(false)
     }
@@ -629,7 +630,7 @@ export function RefundWorkflowModal({
                     if (created && 'id' in created) setLinkedCustomerId(created.id)
                     else setError('Could not create customer.')
                   } catch (err) {
-                    setError(err instanceof Error ? err.message : 'Could not create customer.')
+                    setError(friendlyErrorMessage(err, 'Could not create customer.'))
                   }
                 }}
                 className="min-h-11 rounded-[var(--radius)] bg-[var(--primary)] px-3 text-sm font-semibold text-[var(--primary-foreground)] transition-colors duration-150 hover:bg-[var(--primary-hover)]"

@@ -9,7 +9,14 @@ const opts = { publicKeyBase64: keys.publicKeyBase64, deviceId: DEV, now }
 
 describe('verifyLicenseToken', () => {
   it('accepts a valid token and exposes claims', () => {
-    const t = signToken(keys.privateKey, claims(DEV, now, { state: 'grace', graceEndsAt: '2026-08-14T04:00:00.000Z', reason: 'payment_failed' }))
+    const t = signToken(
+      keys.privateKey,
+      claims(DEV, now, {
+        state: 'grace',
+        graceEndsAt: '2026-08-14T04:00:00.000Z',
+        reason: 'payment_failed'
+      })
+    )
     const r = verifyLicenseToken(t, opts)
     expect(r.ok).toBe(true)
     if (r.ok) {
@@ -22,8 +29,13 @@ describe('verifyLicenseToken', () => {
   it('rejects a tampered payload', () => {
     const t = signToken(keys.privateKey, claims(DEV, now, { state: 'restricted' }))
     const [h, , s] = t.split('.')
-    const forged = Buffer.from(JSON.stringify(claims(DEV, now, { state: 'active' }))).toString('base64url')
-    expect(verifyLicenseToken(`${h}.${forged}.${s}`, opts)).toEqual({ ok: false, reason: 'bad_signature' })
+    const forged = Buffer.from(JSON.stringify(claims(DEV, now, { state: 'active' }))).toString(
+      'base64url'
+    )
+    expect(verifyLicenseToken(`${h}.${forged}.${s}`, opts)).toEqual({
+      ok: false,
+      reason: 'bad_signature'
+    })
   })
 
   it('rejects a token signed by a different key', () => {
@@ -45,7 +57,10 @@ describe('verifyLicenseToken', () => {
 
   it('rejects alg:none and HS256 tokens', () => {
     expect(verifyLicenseToken(noneToken(claims(DEV, now)), opts).ok).toBe(false)
-    expect(verifyLicenseToken(hs256Token('secret', claims(DEV, now)), opts)).toEqual({ ok: false, reason: 'bad_algorithm' })
+    expect(verifyLicenseToken(hs256Token('secret', claims(DEV, now)), opts)).toEqual({
+      ok: false,
+      reason: 'bad_algorithm'
+    })
     const asNone = signToken(keys.privateKey, claims(DEV, now), { alg: 'none' })
     expect(verifyLicenseToken(asNone, opts)).toEqual({ ok: false, reason: 'bad_algorithm' })
   })

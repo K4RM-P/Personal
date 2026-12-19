@@ -299,7 +299,11 @@ export class LicenseService {
       return { ok: false, error: 'Enter your license key.', status: this.getStatus() }
     }
     if (!this.deps.codec.available()) {
-      return { ok: false, error: friendlyError('secure_storage_unavailable'), status: this.getStatus() }
+      return {
+        ok: false,
+        error: friendlyError('secure_storage_unavailable'),
+        status: this.getStatus()
+      }
     }
     const previousKey = this.keyPlain
     this.keyPlain = key
@@ -316,7 +320,11 @@ export class LicenseService {
       // Failed: restore whatever was there before; never lose a working key.
       this.keyPlain = previousKey
       const code =
-        result.kind === 'error' ? result.code : result.kind === 'token' ? 'invalid_token' : 'server_error'
+        result.kind === 'error'
+          ? result.code
+          : result.kind === 'token'
+            ? 'invalid_token'
+            : 'server_error'
       this.lastCheckError = friendlyError(code)
       return { ok: false, error: friendlyError(code), status: this.getStatus() }
     } finally {
@@ -357,7 +365,8 @@ export class LicenseService {
       }
       this.lastCheckedAt = this.deps.now()
       if (result.kind === 'token') {
-        if (!(await this.acceptToken(result.token))) this.lastCheckError = friendlyError('invalid_token')
+        if (!(await this.acceptToken(result.token)))
+          this.lastCheckError = friendlyError('invalid_token')
       } else {
         // Offline / server errors / invalid key: record only; state is never downgraded here.
         this.lastCheckError = friendlyError(result.kind === 'error' ? result.code : 'server_error')

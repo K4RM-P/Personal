@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync, readdirSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -7,7 +8,13 @@ import { buildMultipart, deriveSubject, fitDiagnosticsJson } from '../main/suppo
 
 type Res = { status: number; body?: unknown; headers?: Record<string, string>; throws?: boolean }
 
-function setup(creds: { licenseKey: string; deviceId: string; portalUrl: string } | null = { licenseKey: 'VNTS-AAAA-BBBB-CCCC-DDDD', deviceId: 'dev-1', portalUrl: 'http://localhost:3000' }) {
+function setup(
+  creds: { licenseKey: string; deviceId: string; portalUrl: string } | null = {
+    licenseKey: 'VNTS-AAAA-BBBB-CCCC-DDDD',
+    deviceId: 'dev-1',
+    portalUrl: 'http://localhost:3000'
+  }
+) {
   const dir = mkdtempSync(join(tmpdir(), 'vq-'))
   const clock = { t: Date.parse('2026-08-01T12:00:00Z') }
   const calls: { url: string; body: Buffer; contentType: string }[] = []
@@ -22,12 +29,24 @@ function setup(creds: { licenseKey: string; deviceId: string; portalUrl: string 
       calls.push({ url, body: init.body, contentType: init.headers['Content-Type'] })
       const r = queue.shift() ?? { status: 200, body: { ticketNumber: 'VT-000001' } }
       if (r.throws) throw new Error('network down')
-      return { status: r.status, headers: { get: (n: string) => r.headers?.[n] ?? null }, json: async () => r.body ?? {} }
+      return {
+        status: r.status,
+        headers: { get: (n: string) => r.headers?.[n] ?? null },
+        json: async () => r.body ?? {}
+      }
     }
   })
   return { dir, clock, calls, queue, q, notActivated: () => notActivated }
 }
-const report = { subject: 's', description: 'd', severity: 'normal' as const, appVersion: '1.0.0', os: 'Win', diagnosticsJson: '{"logs":[]}', screenshot: null }
+const report = {
+  subject: 's',
+  description: 'd',
+  severity: 'normal' as const,
+  appVersion: '1.0.0',
+  os: 'Win',
+  diagnosticsJson: '{"logs":[]}',
+  screenshot: null
+}
 
 let dirs: string[] = []
 afterEach(() => {
@@ -78,13 +97,19 @@ describe('ReportQueue', () => {
   })
 
   it('backoff is 1m,5m,30m,2h,6h then capped', () => {
-    expect([1, 2, 3, 4, 5, 6, 20].map(backoffDelayMs)).toEqual([60_000, 300_000, 1_800_000, 7_200_000, 21_600_000, 21_600_000, 21_600_000])
+    expect([1, 2, 3, 4, 5, 6, 20].map(backoffDelayMs)).toEqual([
+      60_000, 300_000, 1_800_000, 7_200_000, 21_600_000, 21_600_000, 21_600_000
+    ])
   })
 
   it('429 honours Retry-After when longer than the backoff', async () => {
     const s = setup()
     dirs.push(s.dir)
-    s.queue.push({ status: 429, headers: { 'Retry-After': '600' }, body: { error: { code: 'rate_limited', message: 'slow' } } })
+    s.queue.push({
+      status: 429,
+      headers: { 'Retry-After': '600' },
+      body: { error: { code: 'rate_limited', message: 'slow' } }
+    })
     expect(await s.q.submit(report)).toEqual({ kind: 'queued', reason: 'offline' })
     expect(Date.parse(s.q.list()[0].nextAttemptAt!) - s.clock.t).toBe(600_000)
   })
@@ -128,7 +153,11 @@ describe('ReportQueue', () => {
       getCredentials: () => creds,
       fetchFn: async (url) => {
         calls.push(url)
-        return { status: 200, headers: { get: () => null }, json: async () => ({ ticketNumber: 'VT-000009' }) }
+        return {
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ ticketNumber: 'VT-000009' })
+        }
       }
     })
     expect(await q.submit(report)).toEqual({ kind: 'queued', reason: 'no_license_key' })
@@ -152,7 +181,11 @@ describe('ReportQueue', () => {
       getCredentials: () => ({ licenseKey: 'K', deviceId: 'd', portalUrl: 'http://x' }),
       fetchFn: async (_u, init) => {
         expect(init.body.includes(Buffer.from([1, 2, 3]))).toBe(true) // screenshot persisted
-        return { status: 200, headers: { get: () => null }, json: async () => ({ ticketNumber: 'VT-000002' }) }
+        return {
+          status: 200,
+          headers: { get: () => null },
+          json: async () => ({ ticketNumber: 'VT-000002' })
+        }
       }
     })
     expect(again.status().pending).toBe(1)
@@ -166,7 +199,17 @@ describe('ReportQueue', () => {
     await s.q.submit({ ...report, screenshot: Buffer.from('PNGDATA') })
     const text = s.calls[0].body.toString('latin1')
     expect(s.calls[0].contentType).toMatch(/^multipart\/form-data; boundary=/)
-    for (const n of ['licenseKey', 'deviceId', 'subject', 'description', 'severity', 'appVersion', 'os', 'diagnostics', 'screenshot'])
+    for (const n of [
+      'licenseKey',
+      'deviceId',
+      'subject',
+      'description',
+      'severity',
+      'appVersion',
+      'os',
+      'diagnostics',
+      'screenshot'
+    ])
       expect(text).toContain(`name="${n}"`)
     expect(text).toContain('Content-Type: image/png')
     expect(text).toContain('PNGDATA')
@@ -176,11 +219,17 @@ describe('ReportQueue', () => {
 
 describe('buildMultipart', () => {
   it('produces a well-formed body', () => {
-    const { body, contentType, boundary } = buildMultipart({ a: '1', b: 'two\nlines' }, [{ name: 'f', filename: 'x.png', contentType: 'image/png', data: Buffer.from([0, 255, 10]) }], 'BOUND')
+    const { body, contentType, boundary } = buildMultipart(
+      { a: '1', b: 'two\nlines' },
+      [{ name: 'f', filename: 'x.png', contentType: 'image/png', data: Buffer.from([0, 255, 10]) }],
+      'BOUND'
+    )
     expect(boundary).toBe('BOUND')
     expect(contentType).toBe('multipart/form-data; boundary=BOUND')
     const s = body.toString('latin1')
-    expect(s.startsWith('--BOUND\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n')).toBe(true)
+    expect(s.startsWith('--BOUND\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n')).toBe(
+      true
+    )
     expect(s).toContain('name="b"\r\n\r\ntwo\nlines\r\n')
     expect(s).toContain('name="f"; filename="x.png"\r\nContent-Type: image/png\r\n\r\n')
     expect(s.endsWith('--BOUND--\r\n')).toBe(true)
@@ -209,7 +258,10 @@ describe('deriveSubject / fitDiagnosticsJson', () => {
     expect(JSON.parse(fitDiagnosticsJson(d).json)).toEqual(d)
   })
   it('truncates oldest log lines first to fit the limit', () => {
-    const logs = Array.from({ length: 2000 }, (_, i) => `line-${String(i).padStart(4, '0')}-${'x'.repeat(200)}`)
+    const logs = Array.from(
+      { length: 2000 },
+      (_, i) => `line-${String(i).padStart(4, '0')}-${'x'.repeat(200)}`
+    )
     const { json, truncatedLogLines } = fitDiagnosticsJson({ appVersion: '1', logs }, 100 * 1024)
     expect(Buffer.byteLength(json)).toBeLessThanOrEqual(100 * 1024)
     expect(truncatedLogLines).toBeGreaterThan(0)
