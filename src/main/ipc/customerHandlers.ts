@@ -1,3 +1,4 @@
+import { assertLicenseAllows } from '../license/licenseRuntime'
 import { dialog, ipcMain } from 'electron'
 import { readFileSync, writeFileSync } from 'fs'
 import type { PrismaClient } from '@prisma/client'
@@ -30,14 +31,16 @@ export function registerCustomerHandlers(db: PrismaClient): void {
   ipcMain.handle(IPC.CUSTOMER_DUPLICATE_PHONE, (_e, { phone, excludeId }) =>
     findDuplicatePhone(db, phone, excludeId)
   )
-  ipcMain.handle(IPC.CUSTOMER_ADD_FUNDS, (_e, { customerId, amountCents, note }) =>
-    addFunds(db, customerId, amountCents, note)
-  )
+  ipcMain.handle(IPC.CUSTOMER_ADD_FUNDS, (_e, { customerId, amountCents, note }) => {
+    assertLicenseAllows('tab.charge')
+    return addFunds(db, customerId, amountCents, note)
+  })
   ipcMain.handle(IPC.CUSTOMER_ADJUST_CREDIT, (_e, { customerId, amountCents, note }) => {
     // managerGranted used to come straight from the renderer payload — a caller invoking
     // this channel directly (e.g. devtools) could pass true without ever authenticating.
     // Re-derive it from the real backend session instead of trusting the client.
     requireManager()
+    assertLicenseAllows('tab.charge')
     return adjustCredit(db, customerId, amountCents, note, true)
   })
   ipcMain.handle(IPC.CUSTOMER_ADJUST_POINTS, (_e, { customerId, points, note }) => {

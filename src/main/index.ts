@@ -1,4 +1,5 @@
-import { app, shell, BrowserWindow, nativeImage } from 'electron'
+import { app, shell, BrowserWindow, nativeImage, Menu, net } from 'electron'
+import { hostname } from 'os'
 import { join } from 'path'
 import { existsSync } from 'fs'
 import http from 'http'
@@ -21,6 +22,14 @@ import {
   registerSlideMediaProtocolHandler
 } from './customerDisplay/slideMediaStore'
 import { join as joinPath } from 'path'
+import { IPC } from '../shared/channels'
+import { LicenseService, DEFAULT_PORTAL_URL } from './license/licenseService'
+import { createSettingsLicenseStore, safeStorageCodec } from './license/licenseStore'
+import { setLicenseService } from './license/licenseRuntime'
+import { saleTracker } from './license/saleTracker'
+import { getLicensePublicKey } from './license/public-key'
+import { broadcastLicenseStatus } from './ipc/licenseHandlers'
+import { describeOs } from './support/diagnostics'
 
 // Must run before app.whenReady() — Electron requires privileged custom schemes
 // to be declared at module load time.
@@ -93,6 +102,32 @@ async function loadRenderer(mainWindow: BrowserWindow): Promise<void> {
   )
 }
 
+/** Standard menu plus Help -> Report a problem (works for every role in every license state). */
+function installApplicationMenu(): void {
+  const isMac = process.platform === 'darwin'
+  const template: Electron.MenuItemConstructorOptions[] = [
+    ...(isMac ? [{ role: 'appMenu' as const }] : []),
+    { role: 'fileMenu' },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        {
+          label: 'Report a problem…',
+          click: (): void => {
+            for (const win of BrowserWindow.getAllWindows()) {
+              if (!win.isDestroyed()) win.webContents.send(IPC.SUPPORT_OPEN_REQUESTED)
+            }
+          }
+        }
+      ]
+    }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
 function createWindow(): BrowserWindow {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -156,6 +191,24 @@ app.whenReady().then(async () => {
       source: 'unhandledRejection'
     })
   })
+
+  // Licensing: opens on cached status; checks run in the background (never during a sale).
+  const licenseService = new LicenseService({
+    store: createSettingsLicenseStore(db),
+    codec: safeStorageCodec,
+    fetchFn: (url, init) => net.fetch(url, init as RequestInit) as never,
+    now: () => new Date(),
+    publicKeyBase64: getLicensePublicKey(),
+    defaultPortalUrl:
+      (import.meta.env.MAIN_VITE_PORTAL_URL as string | undefined)?.trim() || DEFAULT_PORTAL_URL,
+    appInfo: () => ({ version: app.getVersion(), deviceName: hostname(), os: describeOs() }),
+    saleTracker,
+    onStatusChanged: broadcastLicenseStatus
+  })
+  setLicenseService(licenseService)
+  void licenseService.init()
+
+  installApplicationMenu()
 
   const mainWindow = createWindow()
 

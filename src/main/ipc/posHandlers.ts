@@ -18,6 +18,7 @@ import {
 import { refundTabAmount } from '../db/queries/customerQueries'
 import { log } from '../logging/logger'
 import { requireManager } from '../auth/session'
+import { assertLicenseAllows } from '../license/licenseRuntime'
 
 export function registerPosHandlers(db: PrismaClient): void {
   // Products
@@ -27,18 +28,22 @@ export function registerPosHandlers(db: PrismaClient): void {
   // which is manager-only nav (App.tsx MANAGER_ONLY) — enforce that at the IPC boundary too.
   ipcMain.handle(IPC.PRODUCT_CREATE, (_e, data) => {
     requireManager()
+    assertLicenseAllows('catalog.edit')
     return createProduct(db, data)
   })
   ipcMain.handle(IPC.PRODUCT_UPDATE, (_e, { id, data }) => {
     requireManager()
+    assertLicenseAllows('catalog.edit')
     return updateProduct(db, id, data)
   })
   ipcMain.handle(IPC.PRODUCT_DELETE, (_e, id: number) => {
     requireManager()
+    assertLicenseAllows('catalog.edit')
     return deleteProduct(db, id)
   })
   ipcMain.handle(IPC.PRODUCT_BULK_IMPORT, (_e, inputs) => {
     requireManager()
+    assertLicenseAllows('catalog.edit')
     return bulkImportProducts(db, inputs)
   })
 
@@ -46,12 +51,14 @@ export function registerPosHandlers(db: PrismaClient): void {
   ipcMain.handle(IPC.PRICING_TIER_GET_ALL, () => getAllPricingTiers(db))
   ipcMain.handle(IPC.PRICING_TIER_SAVE_ALL, (_e, tiers) => {
     requireManager()
+    assertLicenseAllows('catalog.edit')
     return saveAllPricingTiers(db, tiers)
   })
   ipcMain.handle(IPC.PRICING_TIER_PREVIEW_IMPACT, (_e, tiers) => previewTierImpact(db, tiers))
 
   // Transactions
   ipcMain.handle(IPC.TRANSACTION_CREATE, async (_e, payload) => {
+    assertLicenseAllows('sale.complete')
     const result = await createTransaction(db, payload)
     log('SALE_COMPLETED', {
       transactionId: result.id,
@@ -65,10 +72,12 @@ export function registerPosHandlers(db: PrismaClient): void {
   // (SalesHistoryScreen.tsx), but that alone doesn't stop a direct IPC call.
   ipcMain.handle(IPC.TRANSACTION_VOID, (_e, { id, reason }) => {
     requireManager()
+    assertLicenseAllows('refund')
     return voidTransaction(db, id, reason)
   })
-  ipcMain.handle(IPC.TRANSACTION_REFUND_TAB, (_e, { id, amountCents }) =>
-    refundTabAmount(db, id, amountCents)
-  )
+  ipcMain.handle(IPC.TRANSACTION_REFUND_TAB, (_e, { id, amountCents }) => {
+    assertLicenseAllows('refund')
+    return refundTabAmount(db, id, amountCents)
+  })
   ipcMain.handle(IPC.TRANSACTION_GET_DETAIL, (_e, id: string) => getTransactionDetail(db, id))
 }

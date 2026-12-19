@@ -73,12 +73,12 @@ const DEFAULTS = {
   'reportCsvExport.lastExportedAt': ''
 } as const
 
-async function getSetting(db: PrismaClient, key: string): Promise<string> {
+export async function getSetting(db: PrismaClient, key: string): Promise<string> {
   const row = await db.setting.findUnique({ where: { key } })
   return row?.value ?? DEFAULTS[key as keyof typeof DEFAULTS] ?? ''
 }
 
-async function setSetting(db: PrismaClient, key: string, value: string): Promise<void> {
+export async function setSetting(db: PrismaClient, key: string, value: string): Promise<void> {
   await db.setting.upsert({
     where: { key },
     update: { value },

@@ -13,3 +13,6 @@ out/
 prisma/dev.db*
 # Environment variables
 .env
+
+# Local-only dev license signing key (never commit)
+.local/
