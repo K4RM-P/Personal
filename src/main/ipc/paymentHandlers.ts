@@ -4,6 +4,8 @@ import { IPC } from '../../shared/channels'
 import { getActiveProvider, resetActiveProvider } from '../payment/paymentService'
 import { getPaymentConfigView, savePaymentConfig } from '../payment/paymentConfig'
 import { requireManager } from '../auth/session'
+import { assertLicenseAllows } from '../license/licenseRuntime'
+import { friendlyErrorMessage } from '../../shared/license'
 import type {
   ChargeOptions,
   ChargeResult,
@@ -24,10 +26,11 @@ export function registerPaymentHandlers(db: PrismaClient): void {
     IPC.PAYMENT_CHARGE,
     async (_e, args: { amountCents: number; orderRef: string; options?: ChargeOptions }): Promise<ChargeResult> => {
       try {
+        assertLicenseAllows('payment.take')
         const provider = await getActiveProvider(db)
         return await provider.charge(args.amountCents, args.orderRef, args.options)
       } catch (err) {
-        return { status: 'error', amountCents: args.amountCents, message: (err as Error).message }
+        return { status: 'error', amountCents: args.amountCents, message: friendlyErrorMessage(err) }
       }
     }
   )
@@ -36,10 +39,11 @@ export function registerPaymentHandlers(db: PrismaClient): void {
     IPC.PAYMENT_REFUND,
     async (_e, args: { transactionId: string; amountCents?: number }): Promise<RefundResult> => {
       try {
+        assertLicenseAllows('refund')
         const provider = await getActiveProvider(db)
         return await provider.refund(args.transactionId, args.amountCents)
       } catch (err) {
-        return { status: 'error', message: (err as Error).message }
+        return { status: 'error', message: friendlyErrorMessage(err) }
       }
     }
   )
@@ -48,6 +52,7 @@ export function registerPaymentHandlers(db: PrismaClient): void {
     IPC.PAYMENT_VOID,
     async (_e, args: { transactionId: string }): Promise<VoidResult> => {
       try {
+        assertLicenseAllows('refund')
         const provider = await getActiveProvider(db)
         return await provider.void(args.transactionId)
       } catch (err) {

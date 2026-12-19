@@ -16,6 +16,13 @@ import type {
   RunReportCsvExportResult
 } from '../shared/reportCsvExport'
 import type {
+  LicenseStatusDto,
+  LicenseActivateResult,
+  LicenseCheckResult,
+  SupportReportInput,
+  SupportPreview,
+  SupportSubmitResult,
+  SupportQueueStatus,
   FeatureFlag,
   Product,
   Customer,
@@ -494,6 +501,39 @@ const api = {
       const listener = (_e: unknown, status: UpdateStatus): void => callback(status)
       ipcRenderer.on(IPC.UPDATE_STATUS_CHANGED, listener)
       return () => ipcRenderer.removeListener(IPC.UPDATE_STATUS_CHANGED, listener)
+    }
+  },
+  license: {
+    getStatus: (): Promise<LicenseStatusDto> => ipcRenderer.invoke(IPC.LICENSE_GET_STATUS),
+    activate: (key: string): Promise<LicenseActivateResult> =>
+      ipcRenderer.invoke(IPC.LICENSE_ACTIVATE, key),
+    checkNow: (): Promise<LicenseCheckResult> => ipcRenderer.invoke(IPC.LICENSE_CHECK_NOW),
+    setPortalUrl: (url: string): Promise<{ ok: boolean; error?: string }> =>
+      ipcRenderer.invoke(IPC.LICENSE_SET_PORTAL_URL, url),
+    onStatusChanged: (callback: (status: LicenseStatusDto) => void): (() => void) => {
+      const listener = (_e: unknown, status: LicenseStatusDto): void => callback(status)
+      ipcRenderer.on(IPC.LICENSE_STATUS_CHANGED, listener)
+      return () => ipcRenderer.removeListener(IPC.LICENSE_STATUS_CHANGED, listener)
+    }
+  },
+  sale: {
+    /** Tells main a sale is being built (true) or has finished/been abandoned (false). */
+    setInProgress: (inProgress: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.SALE_SET_IN_PROGRESS, inProgress)
+  },
+  support: {
+    collectDiagnostics: (input: SupportReportInput): Promise<SupportPreview> =>
+      ipcRenderer.invoke(IPC.SUPPORT_COLLECT_DIAGNOSTICS, input),
+    submit: (payload: {
+      input: SupportReportInput
+      preview?: SupportPreview
+    }): Promise<SupportSubmitResult> => ipcRenderer.invoke(IPC.SUPPORT_SUBMIT, payload),
+    queueStatus: (): Promise<SupportQueueStatus> => ipcRenderer.invoke(IPC.SUPPORT_QUEUE_STATUS),
+    /** Fired when the Help -> Report a problem menu item is chosen. */
+    onOpenRequested: (callback: () => void): (() => void) => {
+      const listener = (): void => callback()
+      ipcRenderer.on(IPC.SUPPORT_OPEN_REQUESTED, listener)
+      return () => ipcRenderer.removeListener(IPC.SUPPORT_OPEN_REQUESTED, listener)
     }
   },
   customerDisplay: {

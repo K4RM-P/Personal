@@ -10,12 +10,15 @@ import {
   LogOut,
   Menu,
   X,
-  LayoutGrid
+  LayoutGrid,
+  LifeBuoy
 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import { LogoutConfirmModal } from './LogoutConfirmModal'
 import { UpdateBanner } from './UpdateBanner'
+import { LicenseBanner } from './LicenseBanner'
+import { OPEN_REPORT_PROBLEM_EVENT } from './SupportHost'
 import vantisLogo from '../assets/vantis-logo.png'
 import vantisIcon from '../assets/vantis-icon.png'
 
@@ -81,6 +84,10 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
     }
   }
 
+  const openReportProblem = (): void => {
+    window.dispatchEvent(new Event(OPEN_REPORT_PROBLEM_EVENT))
+  }
+
   const handleTabChange = (tab: NavTab): void => {
     onTabChange(tab)
     setMobileMenuOpen(false)
@@ -135,6 +142,12 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
             </div>
           )}
           <button
+            onClick={openReportProblem}
+            className="flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius)] border border-[var(--border)] px-3 py-2 text-sm font-medium text-[var(--foreground)] transition-colors duration-150 hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
+          >
+            <LifeBuoy className="icon-4" /> Report a problem
+          </button>
+          <button
             onClick={() => void handleLogoutClick()}
             className="flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius)] border border-[var(--border)] px-3 py-2 text-sm font-medium text-[var(--foreground)] transition-colors duration-150 hover:bg-[var(--muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
           >
@@ -177,6 +190,15 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
                 </div>
               )}
               <button
+                onClick={() => {
+                  setMobileMenuOpen(false)
+                  openReportProblem()
+                }}
+                className="mb-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius)] border border-[var(--border)] px-3 py-2 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
+              >
+                <LifeBuoy className="icon-4" /> Report a problem
+              </button>
+              <button
                 onClick={() => void handleLogoutClick()}
                 className="flex min-h-11 w-full items-center justify-center gap-2 rounded-[var(--radius)] border border-[var(--border)] px-3 py-2 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--muted)]"
               >
@@ -187,6 +209,7 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
         )}
       </header>
 
+      <LicenseBanner />
       <UpdateBanner />
 
       <main className="flex-1 overflow-y-auto bg-[var(--background)] p-8">{children}</main>

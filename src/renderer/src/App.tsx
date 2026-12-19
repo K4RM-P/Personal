@@ -5,6 +5,8 @@ import { DensityProvider } from './context/DensityContext'
 import { LoginScreen } from './screens/LoginScreen'
 import { SetupWizard } from './screens/SetupWizard'
 import { useIdleLogout } from './hooks/useIdleLogout'
+import { LicenseProvider } from './context/LicenseContext'
+import { SupportHost } from './components/SupportHost'
 
 // Screens are code-split so the initial render only parses/mounts the active
 // tab. The other screens load on first navigation, cutting startup cost.
@@ -122,7 +124,10 @@ export function App(): React.JSX.Element {
   return (
     <CurrentUserProvider>
       <DensityProvider>
-        <Gate />
+        <LicenseProvider>
+          <Gate />
+          <SupportHost />
+        </LicenseProvider>
       </DensityProvider>
     </CurrentUserProvider>
   )

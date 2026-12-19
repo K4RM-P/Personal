@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { friendlyErrorMessage } from '@shared/license'
 import { PackageSearch, Sparkles, Lock, Search, Loader2, Trash2 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription } from '../components/ui/Card'
 import { Alert } from '../components/ui/Alert'
@@ -177,7 +178,7 @@ export function ProductsScreen(): React.JSX.Element {
         setFormMessage({ type: 'success', text: 'Product saved.' })
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to save product'
+      const message = friendlyErrorMessage(err, 'Failed to save product')
       setFormMessage({ type: 'error', text: message })
     }
   }
@@ -201,7 +202,7 @@ export function ProductsScreen(): React.JSX.Element {
         loadData()
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to delete product'
+      const message = friendlyErrorMessage(err, 'Failed to delete product')
       setFormMessage({ type: 'error', text: message })
     }
   }
@@ -257,7 +258,7 @@ export function ProductsScreen(): React.JSX.Element {
         setFormMessage({ type: 'success', text: 'Retail price saved.' })
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to save retail price'
+      const message = friendlyErrorMessage(err, 'Failed to save retail price')
       setFormMessage({ type: 'error', text: message })
     }
   }
@@ -342,7 +343,7 @@ export function ProductsScreen(): React.JSX.Element {
         setPreviewAffectedCount(0)
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Failed to save tiers'
+      const message = friendlyErrorMessage(err, 'Failed to save tiers')
       setTierMessage({ type: 'error', text: message })
     }
   }
@@ -372,7 +373,7 @@ export function ProductsScreen(): React.JSX.Element {
         loadData()
       }
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Bulk import failed'
+      const message = friendlyErrorMessage(err, 'Bulk import failed')
       setImportError(message)
     }
   }

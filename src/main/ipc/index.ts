@@ -16,6 +16,8 @@ import { registerReportEmailHandlers } from './reportEmailHandlers'
 import { registerReportCsvExportHandlers } from './reportCsvExportHandlers'
 import { registerDangerZoneHandlers } from './dangerZoneHandlers'
 import { registerBlisterHandlers } from './blisterHandlers'
+import { registerLicenseHandlers } from './licenseHandlers'
+import { registerSupportHandlers } from './supportHandlers'
 
 export function registerAllHandlers(db: PrismaClient): void {
   registerUserHandlers(db)
@@ -35,4 +37,6 @@ export function registerAllHandlers(db: PrismaClient): void {
   registerReportCsvExportHandlers(db)
   registerDangerZoneHandlers(db)
   registerBlisterHandlers(db)
+  registerLicenseHandlers()
+  registerSupportHandlers(db)
 }

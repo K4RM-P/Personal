@@ -1,4 +1,8 @@
 import * as React from 'react'
+import { friendlyErrorMessage } from '@shared/license'
+import { useLicense } from '../context/LicenseContext'
+import { useSaleInProgress } from '../hooks/useSaleInProgress'
+import { LicenseRestrictedPage } from '../components/LicenseRestrictedPage'
 import { Card, CardHeader, CardTitle, CardDescription } from '../components/ui/Card'
 import { Alert } from '../components/ui/Alert'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -469,7 +473,7 @@ export function CheckoutScreen(): React.JSX.Element {
     } catch (err) {
       setScanFeedback({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Scan failed'
+        message: friendlyErrorMessage(err, 'Scan failed')
       })
     }
   }, [])
@@ -557,7 +561,7 @@ export function CheckoutScreen(): React.JSX.Element {
       ])
       setCustomProductMode(null)
     } catch (err) {
-      setCustomProductError(err instanceof Error ? err.message : 'Failed to add item')
+      setCustomProductError(friendlyErrorMessage(err, 'Failed to add item'))
     }
   }
 
@@ -710,7 +714,7 @@ export function CheckoutScreen(): React.JSX.Element {
       setFailedLineNotice({
         method: 'Card',
         amountCents: chargeCents,
-        reason: err instanceof Error ? err.message : 'Payment timed out'
+        reason: friendlyErrorMessage(err, 'Payment timed out')
       })
       backToTenderList()
     } finally {
@@ -792,7 +796,7 @@ export function CheckoutScreen(): React.JSX.Element {
         } catch (err) {
           setScanFeedback({
             type: 'error',
-            message: err instanceof Error ? err.message : 'Failed to reverse card charge'
+            message: friendlyErrorMessage(err, 'Failed to reverse card charge')
           })
           return
         }
@@ -915,7 +919,7 @@ export function CheckoutScreen(): React.JSX.Element {
       // lose track of money that already moved (§8 non-negotiable).
       setScanFeedback({
         type: 'error',
-        message: err instanceof Error ? err.message : 'Transaction failed'
+        message: friendlyErrorMessage(err, 'Transaction failed')
       })
     } finally {
       setCardProcessing(false)
@@ -1035,7 +1039,7 @@ export function CheckoutScreen(): React.JSX.Element {
       setNewCustomer({ firstName: '', lastName: '', phone: '', address: '', email: '' })
       setCustomerCreationError(null)
     } catch (err) {
-      setCustomerCreationError(err instanceof Error ? err.message : 'Failed to create customer')
+      setCustomerCreationError(friendlyErrorMessage(err, 'Failed to create customer'))
     } finally {
       setCreatingCustomer(false)
     }
@@ -1058,7 +1062,7 @@ export function CheckoutScreen(): React.JSX.Element {
         setReceiptError(true)
       }
     } catch (err) {
-      setPrintStatus(err instanceof Error ? err.message : 'Printer unavailable')
+      setPrintStatus(friendlyErrorMessage(err, 'Printer unavailable'))
       setReceiptError(true)
     }
   }
@@ -1073,7 +1077,7 @@ export function CheckoutScreen(): React.JSX.Element {
         setReceiptError(false)
       }
     } catch (err) {
-      setPrintStatus(err instanceof Error ? err.message : 'Failed to save PDF')
+      setPrintStatus(friendlyErrorMessage(err, 'Failed to save PDF'))
       setReceiptError(true)
     } finally {
       setSavingPdf(false)
@@ -1088,6 +1092,19 @@ export function CheckoutScreen(): React.JSX.Element {
   }
 
   const filteredProducts = products
+
+  // License: tell main when a sale is under way (defers license checks, lets this sale
+  // finish even if the license flips to read-only mid-sale). Starting a NEW sale while
+  // restricted is refused by main; discard the half-built cart and explain.
+  const { status: licenseStatus } = useLicense()
+  const saleActive = cart.length > 0 || !!debtSettlement || tenderLines.length > 0 || showPayModal
+  useSaleInProgress(saleActive, (err) => {
+    setCart([])
+    setScanFeedback({ type: 'error', message: friendlyErrorMessage(err) })
+  })
+  if (licenseStatus?.state === 'restricted' && !saleActive && !activeReceipt) {
+    return <LicenseRestrictedPage />
+  }
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4">

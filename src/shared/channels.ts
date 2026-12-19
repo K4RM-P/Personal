@@ -200,7 +200,23 @@ export const IPC = {
   CUSTOMER_DISPLAY_GET_SETTINGS: 'customerDisplay:getSettings',
   CUSTOMER_DISPLAY_SAVE_SETTINGS: 'customerDisplay:saveSettings',
   CUSTOMER_DISPLAY_UPLOAD_SLIDE_IMAGE: 'customerDisplay:uploadSlideImage',
-  CUSTOMER_DISPLAY_UPLOAD_SLIDE_VIDEO: 'customerDisplay:uploadSlideVideo'
+  CUSTOMER_DISPLAY_UPLOAD_SLIDE_VIDEO: 'customerDisplay:uploadSlideVideo',
+
+  // Licensing (see docs/license-and-support.md)
+  LICENSE_GET_STATUS: 'license:getStatus',
+  LICENSE_ACTIVATE: 'license:activate',
+  LICENSE_CHECK_NOW: 'license:checkNow',
+  LICENSE_SET_PORTAL_URL: 'license:setPortalUrl',
+  LICENSE_STATUS_CHANGED: 'license:statusChanged',
+  // Renderer tells main a sale is being built / has finished, so license checks defer
+  // and an in-progress sale is allowed to finish even if the license flips to restricted.
+  SALE_SET_IN_PROGRESS: 'sale:setInProgress',
+
+  // Report a problem
+  SUPPORT_COLLECT_DIAGNOSTICS: 'support:collectDiagnostics',
+  SUPPORT_SUBMIT: 'support:submit',
+  SUPPORT_QUEUE_STATUS: 'support:queueStatus',
+  SUPPORT_OPEN_REQUESTED: 'support:openRequested'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]

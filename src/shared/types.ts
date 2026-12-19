@@ -731,3 +731,98 @@ export interface UpdateStatus {
   version?: string
   error?: string
 }
+
+// ---------------------------------------------------------------------------
+// Licensing + "Report a problem" (see docs/license-and-support.md)
+// ---------------------------------------------------------------------------
+
+export type LicenseState = 'active' | 'grace' | 'restricted'
+
+/** Which banner (if any) the renderer should show for the effective license state. */
+export type LicenseBannerKind = 'none' | 'offline' | 'billing' | 'not_activated' | 'restricted'
+
+export interface LicenseStatusDto {
+  state: LicenseState
+  /** Machine reason: token reasons from the portal, plus 'offline', 'offline_too_long', 'not_activated'. */
+  reason: string
+  /** Whole days remaining in a grace period, when one applies. */
+  daysLeft: number | null
+  graceEndsAt: string | null
+  /** True when the device couldn't verify with Vantis and is running on the offline allowance. */
+  offline: boolean
+  banner: LicenseBannerKind
+  hasKey: boolean
+  /** Last 4 characters of the license key only — the full key is never sent to the renderer. */
+  keyLast4: string | null
+  deviceId: string
+  lastCheckedAt: string | null
+  lastSuccessfulCheckAt: string | null
+  lastCheckError: string | null
+  portalUrl: string
+  portalUrlOverride: string | null
+  checking: boolean
+}
+
+export interface LicenseActivateResult {
+  ok: boolean
+  error?: string
+  status: LicenseStatusDto
+}
+
+export interface LicenseCheckResult {
+  status: LicenseStatusDto
+  /** True when a sale was in progress so the check was queued until it completes. */
+  deferred: boolean
+}
+
+export type SupportSeverity = 'low' | 'normal' | 'urgent'
+
+export interface SupportDiagnostics {
+  collectedAt: string
+  appVersion: string
+  os: string
+  deviceName: string
+  license: { state: LicenseState; reason: string; daysLeft: number | null; offline: boolean }
+  hardware: {
+    printer: { type: string; configured: boolean }
+    scanner: { type: string; status: string }
+    paymentTerminal: { provider: string; environment: string; connected: boolean; message?: string }
+  }
+  database: { sizeBytes: number | null }
+  lastBackup: { timestamp: string; status: string; error: string | null } | null
+  logs: string[]
+}
+
+export interface SupportReportInput {
+  whatHappened: string
+  expected?: string
+  severity: SupportSeverity
+  includeScreenshot: boolean
+}
+
+export interface SupportPreview {
+  /** The exact fields that will be sent (diagnostics is the object POSTed as JSON). */
+  fields: {
+    subject: string
+    description: string
+    severity: SupportSeverity
+    appVersion: string
+    os: string
+    diagnostics: SupportDiagnostics
+  }
+  willSendScreenshot: boolean
+  hasLicenseKey: boolean
+  redactions: number
+}
+
+export type SupportSubmitResult =
+  | { kind: 'sent'; ticketNumber: string }
+  | { kind: 'queued'; reason: 'offline' | 'no_license_key' }
+  | { kind: 'rejected'; message: string }
+
+export interface SupportQueueStatus {
+  pending: number
+  waitingForKey: number
+  failed: number
+  nextAttemptAt: string | null
+}

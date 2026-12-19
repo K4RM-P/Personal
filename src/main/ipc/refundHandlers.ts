@@ -16,6 +16,8 @@ import {
 import { startOfDay, endOfDay } from '../db/queries/reportQueries'
 import { getSession } from '../auth/session'
 import { log } from '../logging/logger'
+import { assertLicenseAllows } from '../license/licenseRuntime'
+import { friendlyErrorMessage } from '../../shared/license'
 
 /**
  * Refunds support a deliberate UX: a cashier-logged-in terminal where a manager
@@ -68,6 +70,7 @@ export function registerRefundHandlers(db: PrismaClient): void {
     IPC.REFUND_PROCESS,
     async (_e, payload: ProcessRefundPayload): Promise<ProcessRefundResult> => {
       try {
+        assertLicenseAllows('refund')
         if (!(await isRealManager(db, payload?.refundedByUserId))) {
           throw new Error("You don't have permission to access this feature")
         }
@@ -84,7 +87,7 @@ export function registerRefundHandlers(db: PrismaClient): void {
         })
         return { refund, newTransactionStatus: sale.status }
       } catch (err) {
-        return { error: err instanceof Error ? err.message : 'Refund failed.' }
+        return { error: friendlyErrorMessage(err, 'Refund failed.') }
       }
     }
   )

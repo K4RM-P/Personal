@@ -21,6 +21,7 @@ import {
 import { getCatalogProvince, setCatalogProvince } from '../db/queries/settingsQueries'
 import { log } from '../logging/logger'
 import { requireManager } from '../auth/session'
+import { assertLicenseAllows } from '../license/licenseRuntime'
 
 /** Wraps a handler so a thrown error surfaces as a clean message, not an unhandled rejection. */
 function guard<A extends unknown[], R>(
@@ -58,6 +59,7 @@ export function registerCatalogHandlers(db: PrismaClient): void {
     IPC.CATALOG_START_IMPORT,
     guard('Catalogue import', async (event: Electron.IpcMainInvokeEvent, filePath: string) => {
       requireManager()
+      assertLicenseAllows('catalog.import')
       const sender = event.sender
       const onProgress = (progress: CatalogImportProgress): void => {
         if (!sender.isDestroyed()) sender.send(IPC.CATALOG_IMPORT_PROGRESS, progress)
@@ -75,6 +77,7 @@ export function registerCatalogHandlers(db: PrismaClient): void {
         payload: { batchId: number; confirmations?: string[] }
       ) => {
         requireManager()
+        assertLicenseAllows('catalog.import')
         const result = await commitImport(db, payload.batchId, {
           confirmations: payload.confirmations
         })
@@ -140,6 +143,7 @@ export function registerCatalogHandlers(db: PrismaClient): void {
         payload: { catalogProductId: number; priceCentsOverride?: number }
       ) => {
         requireManager()
+        assertLicenseAllows('catalog.edit')
         return promoteCatalogProduct(db, payload.catalogProductId, payload.priceCentsOverride)
       }
     )
@@ -149,6 +153,7 @@ export function registerCatalogHandlers(db: PrismaClient): void {
     IPC.CATALOG_PROMOTE_ALL,
     guard('Promote all catalogue items', async () => {
       requireManager()
+      assertLicenseAllows('catalog.edit')
       return promoteAllCatalogProducts(db)
     })
   )
@@ -157,6 +162,7 @@ export function registerCatalogHandlers(db: PrismaClient): void {
     IPC.CATALOG_AUTO_IMPORT,
     guard('Auto import catalogue', async (event: Electron.IpcMainInvokeEvent, filePath: string) => {
       requireManager()
+      assertLicenseAllows('catalog.import')
       const sender = event.sender
       const onProgress = (progress: CatalogImportProgress): void => {
         if (!sender.isDestroyed()) sender.send(IPC.CATALOG_IMPORT_PROGRESS, progress)
