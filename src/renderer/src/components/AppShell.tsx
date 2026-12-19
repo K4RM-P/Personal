@@ -18,19 +18,13 @@ import { useCurrentUser } from '../context/CurrentUserContext'
 import { LogoutConfirmModal } from './LogoutConfirmModal'
 import { UpdateBanner } from './UpdateBanner'
 import { LicenseBanner } from './LicenseBanner'
+import { useAppVersion } from '../hooks/useAppVersion'
 import { OPEN_REPORT_PROBLEM_EVENT } from './SupportHost'
 import vantisLogo from '../assets/vantis-logo.png'
 import vantisIcon from '../assets/vantis-icon.png'
 
 export type NavTab =
-  | 'checkout'
-  | 'products'
-  | 'customers'
-  | 'settings'
-  | 'reports'
-  | 'users'
-  | 'sales'
-  | 'blister'
+  'checkout' | 'products' | 'customers' | 'settings' | 'reports' | 'users' | 'sales' | 'blister'
 
 interface AppShellProps {
   activeTab: NavTab
@@ -56,6 +50,8 @@ const allNavItems: { id: NavTab; label: string; icon: React.ElementType; manager
 export function AppShell({ activeTab, onTabChange, children }: AppShellProps): React.JSX.Element {
   const { user, logout } = useCurrentUser()
   const isManager = user?.role === 'MANAGER'
+  const appVersion = useAppVersion()
+  const versionLabel = appVersion ? ` \u2022 v${appVersion}` : ''
   const navItems = allNavItems.filter((item) => !item.managerOnly || isManager)
 
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false)
@@ -138,7 +134,9 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
           {user && (
             <div className="text-right text-xs text-[var(--muted-foreground)]">
               <div className="font-medium text-[var(--foreground)]">{user.fullName}</div>
-              <div>{user.role === 'MANAGER' ? 'Manager' : 'Cashier'} • Station 01</div>
+              <div>
+                {user.role === 'MANAGER' ? 'Manager' : 'Cashier'} • Station 01{versionLabel}
+              </div>
             </div>
           )}
           <button
@@ -186,7 +184,9 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
               {user && (
                 <div className="mb-3">
                   <div className="font-medium text-[var(--foreground)]">{user.fullName}</div>
-                  <div>{user.role === 'MANAGER' ? 'Manager' : 'Cashier'} • Station 01</div>
+                  <div>
+                    {user.role === 'MANAGER' ? 'Manager' : 'Cashier'} • Station 01{versionLabel}
+                  </div>
                 </div>
               )}
               <button

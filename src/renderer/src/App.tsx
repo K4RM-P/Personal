@@ -7,6 +7,8 @@ import { SetupWizard } from './screens/SetupWizard'
 import { useIdleLogout } from './hooks/useIdleLogout'
 import { LicenseProvider } from './context/LicenseContext'
 import { SupportHost } from './components/SupportHost'
+import { UpdateFailedScreen } from './components/UpdateFailedScreen'
+import { UpdatedToast } from './components/UpdatedToast'
 
 // Screens are code-split so the initial render only parses/mounts the active
 // tab. The other screens load on first navigation, cutting startup cost.
@@ -121,11 +123,23 @@ function Gate(): React.JSX.Element | null {
 }
 
 export function App(): React.JSX.Element {
+  // The main process loads the renderer with ?updateFailed=1 when the post-update database
+  // migration failed: show only the safe message + Report a problem, never the app.
+  const params = new URLSearchParams(window.location.search)
+  if (params.get('updateFailed') === '1') {
+    return (
+      <>
+        <UpdateFailedScreen restored={params.get('restored') === '1'} />
+        <SupportHost />
+      </>
+    )
+  }
   return (
     <CurrentUserProvider>
       <DensityProvider>
         <LicenseProvider>
           <Gate />
+          <UpdatedToast />
           <SupportHost />
         </LicenseProvider>
       </DensityProvider>
