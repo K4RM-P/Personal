@@ -11,20 +11,22 @@ import {
   Menu,
   X,
   LayoutGrid,
-  LifeBuoy
+  LifeBuoy,
+  Truck
 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import { LogoutConfirmModal } from './LogoutConfirmModal'
 import { UpdateBanner } from './UpdateBanner'
 import { LicenseBanner } from './LicenseBanner'
+import { OrderingNoticeToast } from './ordering/OrderingNoticeToast'
 import { useAppVersion } from '../hooks/useAppVersion'
 import { OPEN_REPORT_PROBLEM_EVENT } from './SupportHost'
 import vantisLogo from '../assets/vantis-logo.png'
 import vantisIcon from '../assets/vantis-icon.png'
 
 export type NavTab =
-  'checkout' | 'products' | 'customers' | 'settings' | 'reports' | 'users' | 'sales' | 'blister'
+  'checkout' | 'products' | 'customers' | 'settings' | 'reports' | 'users' | 'sales' | 'blister' | 'ordering'
 
 interface AppShellProps {
   activeTab: NavTab
@@ -39,6 +41,7 @@ const allNavItems: { id: NavTab; label: string; icon: React.ElementType; manager
   [
     { id: 'checkout', label: 'Checkout', icon: ShoppingCart, managerOnly: false },
     { id: 'blister', label: 'Blister', icon: LayoutGrid, managerOnly: false },
+    { id: 'ordering', label: 'Ordering', icon: Truck, managerOnly: false },
     { id: 'sales', label: 'Past Sales', icon: Receipt, managerOnly: true },
     { id: 'customers', label: 'Customers', icon: Users, managerOnly: true },
     { id: 'products', label: 'Products', icon: Package, managerOnly: true },
@@ -211,6 +214,7 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
 
       <LicenseBanner />
       <UpdateBanner />
+      {user?.role === 'MANAGER' && <OrderingNoticeToast onReview={() => onTabChange('ordering')} />}
 
       <main className="flex-1 overflow-y-auto bg-[var(--background)] p-8">{children}</main>
 
