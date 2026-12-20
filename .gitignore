@@ -34,3 +34,9 @@ out/
 
 # Live payment sandbox keys
 .env.payments
+
+# Real supplier sample files (may contain account numbers and pricing)
+samples/mckesson/*
+samples/kf/*
+!samples/mckesson/.gitkeep
+!samples/kf/.gitkeep

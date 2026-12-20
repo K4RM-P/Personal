@@ -1,5 +1,35 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { AttemptDTO, TerminalActionResult, TerminalChargeInput, TerminalConfigViewDTO, TerminalOutcomeDTO, TerminalSaveInput, TerminalStatusEvent } from '../shared/terminalTypes'
+import type {
+  CataloguePreviewDTO,
+  FilePeekDTO,
+  InvoicePreviewDTO,
+  OrderingDashboardDTO,
+  OrderingNoticeDTO,
+  OrderingReportName,
+  OrderingSettingsDTO,
+  PoDTO,
+  PoExportDTO,
+  PoRowDTO,
+  ReceiveLineDTO,
+  RuleFilterDTO,
+  RuleProposalDTO,
+  RuleRowDTO,
+  StockoutRequestDTO,
+  SuggestionResultDTO,
+  SupplierDTO,
+  SupplierItemDTO,
+  SupplierPatchDTO,
+  TabularMappingDTO
+} from '../shared/orderingTypes'
+import type {
+  AttemptDTO,
+  TerminalActionResult,
+  TerminalChargeInput,
+  TerminalConfigViewDTO,
+  TerminalOutcomeDTO,
+  TerminalSaveInput,
+  TerminalStatusEvent
+} from '../shared/terminalTypes'
 import { IPC } from '../shared/channels'
 import type {
   CustomerDisplayState,
@@ -254,21 +284,38 @@ const api = {
     getReaderStatus: (): Promise<ReaderStatus> => ipcRenderer.invoke(IPC.PAYMENT_GET_READER_STATUS)
   },
   terminal: {
-    charge: (input: TerminalChargeInput): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_CHARGE, input),
-    cancel: (idempotencyKey: string): Promise<{ ok: boolean; message: string }> => ipcRenderer.invoke(IPC.TERMINAL_CANCEL, idempotencyKey),
-    resolve: (attemptId: number): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_RESOLVE, attemptId),
-    manualResolve: (a: { attemptId: number; decision: 'NOT_CHARGED' | 'CHARGED'; note: string }): Promise<TerminalOutcomeDTO> =>
-      ipcRenderer.invoke(IPC.TERMINAL_MANUAL_RESOLVE, a),
+    charge: (input: TerminalChargeInput): Promise<TerminalOutcomeDTO> =>
+      ipcRenderer.invoke(IPC.TERMINAL_CHARGE, input),
+    cancel: (idempotencyKey: string): Promise<{ ok: boolean; message: string }> =>
+      ipcRenderer.invoke(IPC.TERMINAL_CANCEL, idempotencyKey),
+    resolve: (attemptId: number): Promise<TerminalOutcomeDTO> =>
+      ipcRenderer.invoke(IPC.TERMINAL_RESOLVE, attemptId),
+    manualResolve: (a: {
+      attemptId: number
+      decision: 'NOT_CHARGED' | 'CHARGED'
+      note: string
+    }): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_MANUAL_RESOLVE, a),
     unresolved: (): Promise<AttemptDTO[]> => ipcRenderer.invoke(IPC.TERMINAL_UNRESOLVED),
-    refund: (a: { attemptId: number; amountCents: number; reason?: string }): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_REFUND, a),
-    voidAttempt: (attemptId: number): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_VOID, { attemptId }),
-    reverse: (attemptId: number): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_REVERSE, { attemptId }),
-    pair: (input: Record<string, string>): Promise<TerminalActionResult> => ipcRenderer.invoke(IPC.TERMINAL_PAIR, input),
-    test: (): Promise<{ connected: boolean; label?: string; message?: string }> => ipcRenderer.invoke(IPC.TERMINAL_TEST),
+    refund: (a: {
+      attemptId: number
+      amountCents: number
+      reason?: string
+    }): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_REFUND, a),
+    voidAttempt: (attemptId: number): Promise<TerminalOutcomeDTO> =>
+      ipcRenderer.invoke(IPC.TERMINAL_VOID, { attemptId }),
+    reverse: (attemptId: number): Promise<TerminalOutcomeDTO> =>
+      ipcRenderer.invoke(IPC.TERMINAL_REVERSE, { attemptId }),
+    pair: (input: Record<string, string>): Promise<TerminalActionResult> =>
+      ipcRenderer.invoke(IPC.TERMINAL_PAIR, input),
+    test: (): Promise<{ connected: boolean; label?: string; message?: string }> =>
+      ipcRenderer.invoke(IPC.TERMINAL_TEST),
     getConfig: (): Promise<TerminalConfigViewDTO> => ipcRenderer.invoke(IPC.TERMINAL_GET_CONFIG),
-    saveConfig: (input: TerminalSaveInput): Promise<TerminalConfigViewDTO> => ipcRenderer.invoke(IPC.TERMINAL_SAVE_CONFIG, input),
-    oauthConnect: (provider: 'square' | 'clover'): Promise<TerminalActionResult> => ipcRenderer.invoke(IPC.TERMINAL_OAUTH_CONNECT, provider),
-    oauthCheck: (provider: 'square' | 'clover'): Promise<TerminalActionResult> => ipcRenderer.invoke(IPC.TERMINAL_OAUTH_CHECK, provider),
+    saveConfig: (input: TerminalSaveInput): Promise<TerminalConfigViewDTO> =>
+      ipcRenderer.invoke(IPC.TERMINAL_SAVE_CONFIG, input),
+    oauthConnect: (provider: 'square' | 'clover'): Promise<TerminalActionResult> =>
+      ipcRenderer.invoke(IPC.TERMINAL_OAUTH_CONNECT, provider),
+    oauthCheck: (provider: 'square' | 'clover'): Promise<TerminalActionResult> =>
+      ipcRenderer.invoke(IPC.TERMINAL_OAUTH_CHECK, provider),
     onStatus: (cb: (e: TerminalStatusEvent) => void): (() => void) => {
       const h = (_: unknown, e: TerminalStatusEvent): void => cb(e)
       ipcRenderer.on(IPC.TERMINAL_STATUS_EVENT, h)
@@ -614,6 +661,164 @@ const api = {
     pickFolder: (): Promise<string | null> => ipcRenderer.invoke(IPC.REPORT_CSV_EXPORT_PICK_FOLDER),
     runNow: (): Promise<RunReportCsvExportResult> =>
       ipcRenderer.invoke(IPC.REPORT_CSV_EXPORT_RUN_NOW)
+  },
+  ordering: {
+    suppliers: (): Promise<SupplierDTO[]> => ipcRenderer.invoke(IPC.ORD_SUPPLIERS_LIST),
+    adapters: (): Promise<{ key: string; label: string }[]> =>
+      ipcRenderer.invoke(IPC.ORD_ADAPTERS_LIST),
+    updateSupplier: (id: number, patch: SupplierPatchDTO): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_SUPPLIER_UPDATE, id, patch),
+    createSupplier: (name: string): Promise<number> =>
+      ipcRenderer.invoke(IPC.ORD_SUPPLIER_CREATE, name),
+    linkFromWebcat: (supplierId: number): Promise<{ linked: number }> =>
+      ipcRenderer.invoke(IPC.ORD_LINK_WEBCAT, supplierId),
+    listItems: (f: {
+      supplierId?: number
+      productId?: number
+      search?: string
+    }): Promise<SupplierItemDTO[]> => ipcRenderer.invoke(IPC.ORD_ITEMS_LIST, f),
+    linkItem: (input: {
+      supplierId: number
+      productId: number
+      supplierItemNumber: string
+      upc?: string | null
+      description?: string
+      packSize?: number
+      costCents: number
+      supplierRetailCents?: number | null
+      isPreferred?: boolean
+      isControlled?: boolean
+    }): Promise<number> => ipcRenderer.invoke(IPC.ORD_ITEM_LINK, input),
+    updateItem: (
+      id: number,
+      patch: {
+        packSize?: number
+        isPreferred?: boolean
+        useSupplierRetail?: boolean
+        isControlled?: boolean
+      }
+    ): Promise<void> => ipcRenderer.invoke(IPC.ORD_ITEM_UPDATE, id, patch),
+    setProductFlags: (
+      productId: number,
+      flags: { isControlled?: boolean; dinOrderingAllowed?: boolean }
+    ): Promise<void> => ipcRenderer.invoke(IPC.ORD_PRODUCT_FLAGS, productId, flags),
+    searchProducts: (
+      q: string
+    ): Promise<{ id: number; name: string; sku: string; barcode: string | null }[]> =>
+      ipcRenderer.invoke(IPC.ORD_PRODUCT_SEARCH, q),
+    listRules: (f: RuleFilterDTO): Promise<RuleRowDTO[]> =>
+      ipcRenderer.invoke(IPC.ORD_RULES_LIST, f),
+    upsertRule: (r: {
+      productId: number
+      mode: 'MINMAX' | 'AUTO'
+      minQty: number
+      maxQty: number
+      enabled?: boolean
+    }): Promise<void> => ipcRenderer.invoke(IPC.ORD_RULE_UPSERT, r),
+    deleteRule: (productId: number): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_RULE_DELETE, productId),
+    bulkSetRules: (
+      filter: RuleFilterDTO,
+      rule: { mode: 'MINMAX' | 'AUTO'; minQty: number; maxQty: number }
+    ): Promise<{ updated: number }> => ipcRenderer.invoke(IPC.ORD_RULES_BULK, filter, rule),
+    suggestRules: (opts: {
+      days?: number
+      filter?: RuleFilterDTO
+      apply?: boolean
+      overwrite?: boolean
+    }): Promise<RuleProposalDTO[]> => ipcRenderer.invoke(IPC.ORD_RULES_SUGGEST, opts),
+    pad: (): Promise<SuggestionResultDTO> => ipcRenderer.invoke(IPC.ORD_PAD),
+    createRequest: (input: {
+      productId?: number | null
+      note?: string
+      qty?: number
+    }): Promise<void> => ipcRenderer.invoke(IPC.ORD_REQUEST_CREATE, input),
+    listRequests: (): Promise<StockoutRequestDTO[]> => ipcRenderer.invoke(IPC.ORD_REQUESTS_LIST),
+    updateRequest: (id: number, status: 'ORDERED' | 'DISMISSED'): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_REQUEST_UPDATE, id, status),
+    listPos: (f: { status?: string[]; supplierId?: number }): Promise<PoRowDTO[]> =>
+      ipcRenderer.invoke(IPC.ORD_PO_LIST, f),
+    getPo: (id: number): Promise<PoDTO> => ipcRenderer.invoke(IPC.ORD_PO_GET, id),
+    createPo: (
+      supplierId: number,
+      lines: { supplierItemId: number; qty: number }[]
+    ): Promise<PoDTO> => ipcRenderer.invoke(IPC.ORD_PO_CREATE, supplierId, lines),
+    addLine: (poId: number, line: { supplierItemId: number; qty: number }): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_PO_ADD_LINE, poId, line),
+    setLineQty: (lineId: number, qty: number): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_PO_LINE_QTY, lineId, qty),
+    removeLine: (lineId: number): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_PO_LINE_REMOVE, lineId),
+    approve: (id: number): Promise<void> => ipcRenderer.invoke(IPC.ORD_PO_APPROVE, id),
+    unapprove: (id: number): Promise<void> => ipcRenderer.invoke(IPC.ORD_PO_UNAPPROVE, id),
+    send: (id: number): Promise<{ status: string; message: string }> =>
+      ipcRenderer.invoke(IPC.ORD_PO_SEND, id),
+    markSent: (id: number, reference?: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_PO_MARK_SENT, id, reference),
+    resolveUnknown: (id: number, result: 'SENT' | 'NOT_SENT'): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_PO_RESOLVE_UNKNOWN, id, result),
+    reopenFailed: (id: number): Promise<void> => ipcRenderer.invoke(IPC.ORD_PO_REOPEN, id),
+    cancel: (id: number, reason: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_PO_CANCEL, id, reason),
+    exportPo: (id: number): Promise<PoExportDTO> => ipcRenderer.invoke(IPC.ORD_PO_EXPORT, id),
+    savePoFile: (id: number, kind: 'pdf' | 'csv'): Promise<string | null> =>
+      ipcRenderer.invoke(IPC.ORD_PO_SAVE_FILE, id, kind),
+    receiveManual: (
+      poId: number,
+      lines: ReceiveLineDTO[]
+    ): Promise<{ receiptId: number; status: string }> =>
+      ipcRenderer.invoke(IPC.ORD_RECEIVE_MANUAL, poId, lines),
+    pickFile: (title: string): Promise<FilePeekDTO | null> =>
+      ipcRenderer.invoke(IPC.ORD_FILE_PICK, title),
+    getMapping: (
+      kind: 'catalogue' | 'invoice',
+      supplierId: number
+    ): Promise<TabularMappingDTO | null> =>
+      ipcRenderer.invoke(IPC.ORD_MAPPING_GET, kind, supplierId),
+    previewInvoice: (i: {
+      path: string
+      supplierId: number
+      poId: number
+      mapping: TabularMappingDTO
+      invoiceNumber?: string
+      remember?: boolean
+    }): Promise<InvoicePreviewDTO> => ipcRenderer.invoke(IPC.ORD_INVOICE_PREVIEW, i),
+    applyInvoice: (i: {
+      path: string
+      supplierId: number
+      poId: number
+      mapping: TabularMappingDTO
+      invoiceNumber?: string
+      applyCosts: boolean
+      shortAction: 'BACKORDER' | 'CLOSE'
+    }): Promise<{ receiptId: number; status: string; costChanges: number }> =>
+      ipcRenderer.invoke(IPC.ORD_INVOICE_APPLY, i),
+    previewCatalogue: (i: {
+      supplierId: number
+      path: string
+      mapping: TabularMappingDTO
+      remember?: boolean
+    }): Promise<CataloguePreviewDTO> => ipcRenderer.invoke(IPC.ORD_CAT_PREVIEW, i),
+    commitCatalogue: (
+      batchId: number
+    ): Promise<{ costUpdated: number; discontinued: number; linked: number }> =>
+      ipcRenderer.invoke(IPC.ORD_CAT_COMMIT, batchId),
+    discardCatalogue: (batchId: number): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_CAT_DISCARD, batchId),
+    report: (name: OrderingReportName, range?: { from: string; to: string }): Promise<unknown> =>
+      ipcRenderer.invoke(IPC.ORD_REPORT, name, range),
+    dashboard: (): Promise<OrderingDashboardDTO> => ipcRenderer.invoke(IPC.ORD_DASHBOARD),
+    getSettings: (): Promise<OrderingSettingsDTO> => ipcRenderer.invoke(IPC.ORD_SETTINGS_GET),
+    saveSettings: (s: Partial<OrderingSettingsDTO>): Promise<void> =>
+      ipcRenderer.invoke(IPC.ORD_SETTINGS_SET, s),
+    runSuggestionsNow: (): Promise<{ notice: string }> =>
+      ipcRenderer.invoke(IPC.ORD_RUN_SUGGESTIONS),
+    lastNotice: (): Promise<OrderingNoticeDTO | null> => ipcRenderer.invoke(IPC.ORD_NOTICE_GET),
+    onNotice: (cb: (n: OrderingNoticeDTO) => void): (() => void) => {
+      const h = (_: unknown, n: OrderingNoticeDTO): void => cb(n)
+      ipcRenderer.on(IPC.ORD_NOTICE_EVENT, h)
+      return () => ipcRenderer.removeListener(IPC.ORD_NOTICE_EVENT, h)
+    }
   },
   blister: {
     list: (filters?: ListBlisterPacksFilters): Promise<BlisterPack[]> =>

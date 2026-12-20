@@ -37,6 +37,10 @@ const BlisterScreen = React.lazy(() =>
   import('./screens/BlisterScreen').then((m) => ({ default: m.BlisterScreen }))
 )
 
+const OrderingScreen = React.lazy(() =>
+  import('./screens/OrderingScreen').then((m) => ({ default: m.OrderingScreen }))
+)
+
 const MANAGER_ONLY: NavTab[] = ['products', 'customers', 'settings', 'reports', 'users', 'sales']
 
 function PermissionDenied(): React.JSX.Element {
@@ -78,6 +82,8 @@ function AuthedApp(): React.JSX.Element {
         return <CheckoutScreen />
       case 'blister':
         return <BlisterScreen />
+      case 'ordering':
+        return <OrderingScreen />
       case 'sales':
         return <SalesHistoryScreen />
       case 'products':

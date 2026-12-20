@@ -1,3 +1,4 @@
+import { OrderingDashboardCard } from '../components/ordering/OrderingDashboardCard'
 import * as React from 'react'
 import { FileBarChart2, PackageSearch, Search, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription } from '../components/ui/Card'
@@ -345,6 +346,8 @@ function DashboardPage(): React.JSX.Element {
         {renderSalesCard('Today', data.today.sales, data.today.topItems)}
         {renderSalesCard('This Month', data.thisMonth.sales, data.thisMonth.topItems)}
       </div>
+
+      <OrderingDashboardCard />
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <Card>

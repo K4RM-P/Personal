@@ -19,6 +19,7 @@ import { registerDangerZoneHandlers } from './dangerZoneHandlers'
 import { registerBlisterHandlers } from './blisterHandlers'
 import { registerLicenseHandlers } from './licenseHandlers'
 import { registerSupportHandlers } from './supportHandlers'
+import { registerOrderingHandlers } from './orderingHandlers'
 
 export function registerAllHandlers(db: PrismaClient): void {
   registerUserHandlers(db)
@@ -41,4 +42,5 @@ export function registerAllHandlers(db: PrismaClient): void {
   registerBlisterHandlers(db)
   registerLicenseHandlers()
   registerSupportHandlers(db)
+  registerOrderingHandlers(db)
 }

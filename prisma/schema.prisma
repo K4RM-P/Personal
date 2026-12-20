@@ -92,6 +92,17 @@ model Product {
   // Products catalog listing.
   excludeFromCatalog Boolean @default(false)
 
+  // --- Supplier ordering ---
+  // Manual flag: narcotic / controlled. Never auto-ordered, Manager-only to order.
+  isControlled       Boolean        @default(false)
+  // Pharmacy explicitly allows Vantis to order this DIN item (default: DIN items stay in the dispensing system).
+  dinOrderingAllowed Boolean        @default(false)
+  // Stock-out tracking for the lost-sales estimate: when on-hand hit zero, and zero-days already banked.
+  stockZeroSince     DateTime?
+  zeroStockDays      Int            @default(0)
+  supplierItems      SupplierItem[]
+  reorderRule        ReorderRule?
+
   @@index([origin])
   @@index([sourceItemNumber])
   @@index([discontinued])
@@ -204,10 +215,10 @@ model Customer {
   ledgerEntries   CreditLedgerEntry[]
   pointEvents     LoyaltyPointEvent[]
   transactions    Transaction[]
+  blisterPacks    BlisterPack[]
 
   @@index([phoneNormalized])
   @@index([lastName, firstName])
-  blisterPacks BlisterPack[]
 }
 
 model BlisterPack {
@@ -414,13 +425,13 @@ model TransactionTender {
   processorTransactionId String?
   cardLastFour           String?
   /// Provider-returned receipt fields (no PAN, no track data). See PaymentAttempt.
-  cardBrand       String?
-  entryMethod     String?
-  authCode        String?
-  emvAid          String?
-  emvAppLabel     String?
-  terminalId      String?
-  paymentAttemptId Int?
+  cardBrand              String?
+  entryMethod            String?
+  authCode               String?
+  emvAid                 String?
+  emvAppLabel            String?
+  terminalId             String?
+  paymentAttemptId       Int?
 
   // E_TRANSFER-specific
   eTransferEmail     String?
@@ -601,43 +612,43 @@ model CustomerDisplaySlide {
 /// asking the provider. See src/main/payment/core/engine.ts. No card data lives here, only what
 /// providers return for receipts and reconciliation.
 model PaymentAttempt {
-  id               Int      @id @default(autoincrement())
-  idempotencyKey   String   @unique
-  kind             String // CHARGE | REFUND | VOID
-  provider         String
-  terminalId       String?
-  registerId       String
-  orderRef         String
-  amountCents      Int
-  surchargeCents   Int      @default(0)
+  id                   Int                   @id @default(autoincrement())
+  idempotencyKey       String                @unique
+  kind                 String // CHARGE | REFUND | VOID
+  provider             String
+  terminalId           String?
+  registerId           String
+  orderRef             String
+  amountCents          Int
+  surchargeCents       Int                   @default(0)
   /// What the cashier picked (CREDIT | DEBIT). Compared with the provider-reported card kind.
-  expectedCardType String?
+  expectedCardType     String?
   /// PENDING | APPROVED | DECLINED | CANCELLED | UNKNOWN | VOIDED | REFUNDED
-  state            String
+  state                String
   /// Id used to poll/cancel the in-flight request at the provider (checkout id, PaymentIntent id ...).
-  requestRef       String?
+  requestRef           String?
   /// Id used to refund/void later.
-  providerTxnId    String?
-  parentAttemptId  Int?
-  refundedCents    Int      @default(0)
-  cardPresent      Boolean  @default(false)
-  cancelRequested  Boolean  @default(false)
-  cardBrand        String?
-  cardLast4        String?
+  providerTxnId        String?
+  parentAttemptId      Int?
+  refundedCents        Int                   @default(0)
+  cardPresent          Boolean               @default(false)
+  cancelRequested      Boolean               @default(false)
+  cardBrand            String?
+  cardLast4            String?
   /// CREDIT | DEBIT | INTERAC | UNKNOWN as reported by the provider.
-  cardKind         String?
-  entryMethod      String?
-  authCode         String?
-  emvAid           String?
-  emvAppLabel      String?
-  emvJson          String?
-  failureReason    String?
+  cardKind             String?
+  entryMethod          String?
+  authCode             String?
+  emvAid               String?
+  emvAppLabel          String?
+  emvJson              String?
+  failureReason        String?
   /// Set when a manager manually resolved an UNKNOWN attempt.
   manualResolutionNote String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  completedAt      DateTime?
-  events           PaymentAttemptEvent[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  completedAt          DateTime?
+  events               PaymentAttemptEvent[]
 
   @@index([registerId, state])
   @@index([parentAttemptId])
@@ -645,15 +656,242 @@ model PaymentAttempt {
 }
 
 model PaymentAttemptEvent {
-  id          Int            @id @default(autoincrement())
-  attemptId   Int
-  attempt     PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  fromState   String?
-  toState     String
-  note        String?
+  id        Int            @id @default(autoincrement())
+  attemptId Int
+  attempt   PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  fromState String?
+  toState   String
+  note      String?
   /// Scrubbed raw provider response (see core/scrub.ts).
-  rawJson     String?
-  at          DateTime       @default(now())
+  rawJson   String?
+  at        DateTime       @default(now())
 
   @@index([attemptId])
+}
+
+// ===================================================================
+// Supplier ordering (McKesson, Kohl & Frisch, manual suppliers)
+// ===================================================================
+
+model Supplier {
+  id                    Int             @id @default(autoincrement())
+  code                  String          @unique // MCKESSON | KF | custom code for OTHER
+  name                  String
+  kind                  String // MCKESSON | KF | OTHER
+  orderingMethod        String          @default("MANUAL") // MANUAL | FILE | DIRECT | FTP
+  active                Boolean         @default(true)
+  autoSendEnabled       Boolean         @default(false)
+  autoSendMaxOrderCents Int             @default(0) // 0 = nothing qualifies for auto-send
+  autoSendMaxLineQty    Int             @default(0)
+  leadTimeDays          Int             @default(1)
+  // Non-secret adapter settings (JSON). Secrets live encrypted in Setting rows (ordering.secret.*).
+  settingsJson          String          @default("{}")
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  items                 SupplierItem[]
+  orders                PurchaseOrder[]
+}
+
+model SupplierItem {
+  id                  Int                 @id @default(autoincrement())
+  supplierId          Int
+  supplier            Supplier            @relation(fields: [supplierId], references: [id])
+  productId           Int
+  product             Product             @relation(fields: [productId], references: [id])
+  supplierItemNumber  String
+  upc                 String?
+  description         String              @default("")
+  // Number of Product "each" units in ONE supplier selling unit. Orders are placed in selling units.
+  packSize            Int                 @default(1)
+  costCents           Int // per supplier selling unit
+  supplierRetailCents Int? // MSRP per selling unit, when supplied
+  useSupplierRetail   Boolean             @default(false)
+  isPreferred         Boolean             @default(false)
+  isControlled        Boolean             @default(false)
+  din                 String?
+  discontinued        Boolean             @default(false)
+  lastCostChangeAt    DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  poLines             PurchaseOrderLine[]
+
+  @@unique([supplierId, supplierItemNumber])
+  @@unique([supplierId, productId])
+  @@index([productId])
+  @@index([upc])
+}
+
+model ReorderRule {
+  id        Int      @id @default(autoincrement())
+  productId Int      @unique
+  product   Product  @relation(fields: [productId], references: [id])
+  mode      String   @default("MINMAX") // MINMAX | AUTO
+  minQty    Int      @default(0) // reorder point, in each units
+  maxQty    Int      @default(0) // order-up-to, in each units
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PurchaseOrder {
+  id                Int                 @id @default(autoincrement())
+  poNumber          String              @unique
+  supplierId        Int
+  supplier          Supplier            @relation(fields: [supplierId], references: [id])
+  status            String              @default("DRAFT") // DRAFT APPROVED SENDING SENT ACKNOWLEDGED PARTIALLY_RECEIVED RECEIVED CANCELLED FAILED UNKNOWN
+  source            String              @default("MANUAL") // MANUAL | AUTO
+  totalCents        Int                 @default(0)
+  notes             String              @default("")
+  sendMethod        String?
+  supplierReference String?
+  failureReason     String?
+  createdByUserId   Int?
+  approvedByUserId  Int?
+  approvedAt        DateTime?
+  sentAt            DateTime?
+  closedAt          DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  lines             PurchaseOrderLine[]
+  receipts          GoodsReceipt[]
+  invoices          SupplierInvoice[]
+
+  @@index([status])
+  @@index([supplierId, status])
+}
+
+model PurchaseOrderLine {
+  id                 Int           @id @default(autoincrement())
+  poId               Int
+  po                 PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  productId          Int
+  supplierItemId     Int
+  supplierItem       SupplierItem  @relation(fields: [supplierItemId], references: [id])
+  supplierItemNumber String
+  upc                String?
+  description        String
+  qtyOrdered         Int // supplier selling units
+  packSize           Int           @default(1)
+  unitCostCents      Int // per selling unit
+  lineTotalCents     Int
+  qtyReceived        Int           @default(0) // selling units
+  qtyBackordered     Int           @default(0)
+  isControlled       Boolean       @default(false)
+  closedShort        Boolean       @default(false)
+
+  @@index([poId])
+  @@index([productId])
+}
+
+model GoodsReceipt {
+  id         Int                @id @default(autoincrement())
+  poId       Int?
+  po         PurchaseOrder?     @relation(fields: [poId], references: [id])
+  supplierId Int
+  source     String // MANUAL | INVOICE
+  invoiceId  Int?
+  userId     Int?
+  userName   String             @default("")
+  createdAt  DateTime           @default(now())
+  lines      GoodsReceiptLine[]
+}
+
+model GoodsReceiptLine {
+  id              Int          @id @default(autoincrement())
+  receiptId       Int
+  receipt         GoodsReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  productId       Int
+  poLineId        Int?
+  qtySellingUnits Int
+  qtyEach         Int
+  unitCostCents   Int
+}
+
+model SupplierInvoice {
+  id              Int            @id @default(autoincrement())
+  supplierId      Int
+  poId            Int?
+  po              PurchaseOrder? @relation(fields: [poId], references: [id])
+  invoiceNumber   String
+  fileHash        String
+  totalCents      Int            @default(0)
+  appliedByUserId Int?
+  appliedAt       DateTime       @default(now())
+
+  @@unique([supplierId, invoiceNumber])
+  @@unique([fileHash])
+}
+
+model SupplierCostChange {
+  id             Int      @id @default(autoincrement())
+  supplierItemId Int
+  productId      Int
+  supplierId     Int
+  oldCostCents   Int
+  newCostCents   Int
+  source         String // INVOICE | CATALOGUE | MANUAL
+  reference      String?
+  userName       String   @default("")
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([productId])
+}
+
+model OrderAuditLog {
+  id         Int      @id @default(autoincrement())
+  entityType String // PO | SUPPLIER | RULE | INVOICE | COST | STOCK
+  entityId   String
+  action     String
+  userId     Int?
+  userName   String   @default("")
+  details    String   @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model StockoutRequest {
+  id          Int      @id @default(autoincrement())
+  productId   Int?
+  note        String   @default("")
+  qty         Int      @default(1)
+  status      String   @default("OPEN") // OPEN | ORDERED | DISMISSED
+  requestedBy String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([status])
+}
+
+// Supplier catalogue import (K&F and any mapped supplier): staged in an inactive batch, never deletes.
+model SupplierCatalogBatch {
+  id           Int                   @id @default(autoincrement())
+  supplierId   Int
+  filename     String
+  status       String                @default("previewing") // previewing | committed | discarded
+  isActive     Boolean               @default(false)
+  totalRows    Int                   @default(0)
+  rejectedRows Int                   @default(0)
+  mappingJson  String                @default("{}")
+  createdAt    DateTime              @default(now())
+  items        SupplierCatalogItem[]
+
+  @@index([supplierId, isActive])
+}
+
+model SupplierCatalogItem {
+  id           Int                  @id @default(autoincrement())
+  batchId      Int
+  batch        SupplierCatalogBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  itemNumber   String
+  description  String
+  upc          String?
+  costCents    Int                  @default(0)
+  retailCents  Int?
+  packSize     Int                  @default(1)
+  din          String?
+  isControlled Boolean              @default(false)
+
+  @@unique([batchId, itemNumber])
 }

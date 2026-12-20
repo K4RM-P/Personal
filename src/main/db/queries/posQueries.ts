@@ -1,3 +1,4 @@
+import { applyStockDelta, isStockTrackingOn } from '../../ordering/stock'
 import { Prisma, PrismaClient, Product, Transaction } from '@prisma/client'
 import {
   calculateRetailPriceCents,
@@ -631,6 +632,7 @@ export async function createTransaction(
     // so each item's discount audit row can link back to its real id and
     // reason — a batch create's returned order isn't a safe key for that.
     const items: TransactionWithItems['items'] = []
+    const trackStock = await isStockTrackingOn(tx)
     for (const item of payload.items) {
       const discountCents = item.discountCents ?? 0
       const lineRawCents = item.unitPriceCents * item.quantity
@@ -648,6 +650,9 @@ export async function createTransaction(
         include: { product: true }
       })
       items.push(created)
+      if (trackStock && created.productId != null) {
+        await applyStockDelta(tx, created.productId, -created.quantity)
+      }
 
       if (discountCents > 0) {
         await tx.discount.create({
@@ -762,12 +767,22 @@ export async function voidTransaction(
   id: string,
   reason: string
 ): Promise<Transaction> {
-  return db.transaction.update({
-    where: { id },
-    data: {
-      status: 'VOIDED',
-      voidReason: reason,
-      voidedByUserId: getSession()?.userId ?? null
+  return db.$transaction(async (tx) => {
+    const before = await tx.transaction.findUnique({ where: { id }, include: { items: true } })
+    const voided = await tx.transaction.update({
+      where: { id },
+      data: {
+        status: 'VOIDED',
+        voidReason: reason,
+        voidedByUserId: getSession()?.userId ?? null
+      }
+    })
+    // A completed sale being voided puts its stock back (only when stock tracking is on).
+    if (before?.status === 'COMPLETED' && (await isStockTrackingOn(tx))) {
+      for (const it of before.items) {
+        if (it.productId != null && !it.isVoided) await applyStockDelta(tx, it.productId, it.quantity)
+      }
     }
+    return voided
   })
 }

@@ -27,6 +27,15 @@ const DEFAULTS = {
   'catalog.province': 'ONT',
   'catalog.staleThresholdDays': '90',
   'customer.loyaltyPointsPerDollar': '1',
+  // Supplier ordering (defaults per the ordering spec; see src/main/ordering/)
+  'inventory.trackStockOnSale': 'false',
+  'ordering.velocityWindowDays': '28',
+  'ordering.safetyDays': '3',
+  'ordering.cycleDays': '7',
+  'ordering.cheapestSupplier': 'false',
+  'ordering.suggestTime': '21:30',
+  'ordering.lastSuggestRun': '',
+  'ordering.lastNotice': '',
   // Payment configuration
   'payment.allowCreditCardSurcharge': 'false',
   'payment.cardSurchargePercent': '2',

@@ -10,6 +10,8 @@ import {
 } from '@shared/types'
 import { CheckCircle2, Circle, Search, X } from 'lucide-react'
 import { FeatureFlagCard } from '../components/FeatureFlagCard'
+import { SupplierSettingsCard } from '../components/ordering/SupplierSettingsCard'
+import { ReorderRulesCard } from '../components/ordering/ReorderRulesCard'
 import { PaymentSettingsCard } from '../components/PaymentSettingsCard'
 import { CustomerDisplaySettingsCard } from '../components/CustomerDisplaySettingsCard'
 import { ReportEmailSettingsCard } from '../components/ReportEmailSettingsCard'
@@ -52,6 +54,21 @@ function formatBytes(bytes: number): string {
 type SettingsTier = 'daily' | 'setup' | 'compliance' | 'system'
 
 const SECTION_KEYWORDS: Record<string, string[]> = {
+  suppliers: [
+    'suppliers',
+    'supplier',
+    'ordering',
+    'mckesson',
+    'kohl',
+    'k&f',
+    'kf',
+    'purchase order',
+    'auto-send',
+    'ftp',
+    'catalogue import',
+    'licence number'
+  ],
+  reorderRules: ['reorder', 'rules', 'min max', 'minimum', 'stock', 'safety stock', 'suggested orders'],
   payment: [
     'payment mode',
     'payment',
@@ -199,7 +216,7 @@ const TIER_LABELS: Record<SettingsTier, { title: string; description: string }> 
 }
 
 const TIER_SECTIONS: Record<SettingsTier, string[]> = {
-  daily: ['payment', 'printer', 'backup'],
+  daily: ['payment', 'suppliers', 'reorderRules', 'printer', 'backup'],
   setup: ['storeInfo', 'receiptTemplate', 'credit', 'density', 'customerDisplay'],
   compliance: [
     'compliance',
@@ -682,6 +699,18 @@ export function SettingsScreen() {
                   onCheckedChange={(v) => void handleToggleSaveCustomItemsToCatalog(v)}
                 />
               </div>
+            </Card>
+          )}
+
+          {sectionVisible('suppliers') && (
+            <Card>
+              <SupplierSettingsCard />
+            </Card>
+          )}
+
+          {sectionVisible('reorderRules') && (
+            <Card>
+              <ReorderRulesCard />
             </Card>
           )}
 
