@@ -30,7 +30,8 @@ export function createFakeAdapter(allowed: boolean): SupplierAdapter {
     buildOrder: (po, s) => manualAdapter.buildOrder(po, s),
     async send(po: PoForAdapter, s) {
       const outcome = String(s.settings.outcome ?? 'SENT')
-      if (outcome === 'FAILED') return { outcome: 'FAILED', reason: 'Fake supplier rejected the order' }
+      if (outcome === 'FAILED')
+        return { outcome: 'FAILED', reason: 'Fake supplier rejected the order' }
       if (outcome === 'UNKNOWN') return { outcome: 'UNKNOWN', reason: 'Fake supplier timed out' }
       fakeSent.push({ po: po.poNumber, at: new Date() })
       return { outcome: 'SENT', reference: `FAKE-${po.poNumber}` }

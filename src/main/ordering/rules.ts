@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- Prisma query results are inferred */
 import type { PrismaClient } from '@prisma/client'
 import { computeAutoRule } from '../../shared/ordering'
 import { getSetting } from '../db/queries/settingsQueries'
@@ -16,7 +17,8 @@ function validate(r: Pick<RuleInput, 'mode' | 'minQty' | 'maxQty'>): void {
   if (r.mode !== 'MINMAX' && r.mode !== 'AUTO') throw new OrderingError('Unknown rule mode')
   if (!Number.isInteger(r.minQty) || !Number.isInteger(r.maxQty) || r.minQty < 0 || r.maxQty < 0)
     throw new OrderingError('Min and max must be whole numbers, 0 or more')
-  if (r.mode === 'MINMAX' && r.maxQty < r.minQty) throw new OrderingError('Max must be at least min')
+  if (r.mode === 'MINMAX' && r.maxQty < r.minQty)
+    throw new OrderingError('Max must be at least min')
 }
 
 export async function upsertRule(db: PrismaClient, actor: Actor, r: RuleInput): Promise<void> {
@@ -88,9 +90,18 @@ export async function bulkSetRules(
   rule: Pick<RuleInput, 'mode' | 'minQty' | 'maxQty'>
 ): Promise<{ updated: number }> {
   validate(rule)
-  if (!filter.search?.trim() && !filter.categoryCode && !filter.supplierId && !filter.productIds?.length)
-    throw new OrderingError('Pick a category, supplier or search first (refusing to change every item)')
-  const ids = (await db.product.findMany({ where: productWhere(filter), select: { id: true } })).map((p) => p.id)
+  if (
+    !filter.search?.trim() &&
+    !filter.categoryCode &&
+    !filter.supplierId &&
+    !filter.productIds?.length
+  )
+    throw new OrderingError(
+      'Pick a category, supplier or search first (refusing to change every item)'
+    )
+  const ids = (
+    await db.product.findMany({ where: productWhere(filter), select: { id: true } })
+  ).map((p) => p.id)
   await db.$transaction(
     ids.map((productId) =>
       db.reorderRule.upsert({
@@ -149,10 +160,23 @@ export async function suggestRulesFromSales(
   const out: RuleProposal[] = []
   for (const p of products) {
     const units = soldBy.get(p.id) ?? 0
-    const lead = (p.supplierItems.find((s) => s.isPreferred) ?? p.supplierItems[0])?.supplier.leadTimeDays ?? 1
-    const { minQty, maxQty } = computeAutoRule({ avgDaily: units / days, leadTimeDays: lead, safetyDays, cycleDays })
+    const lead =
+      (p.supplierItems.find((s) => s.isPreferred) ?? p.supplierItems[0])?.supplier.leadTimeDays ?? 1
+    const { minQty, maxQty } = computeAutoRule({
+      avgDaily: units / days,
+      leadTimeDays: lead,
+      safetyDays,
+      cycleDays
+    })
     if (maxQty <= 0) continue
-    out.push({ productId: p.id, name: p.name, unitsSold: units, minQty, maxQty, hasRule: !!p.reorderRule })
+    out.push({
+      productId: p.id,
+      name: p.name,
+      unitsSold: units,
+      minQty,
+      maxQty,
+      hasRule: !!p.reorderRule
+    })
   }
   if (opts.apply) {
     const todo = out.filter((o) => opts.overwrite || !o.hasRule)

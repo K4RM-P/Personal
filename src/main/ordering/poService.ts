@@ -1,10 +1,6 @@
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- Prisma query results are inferred */
 import type { PrismaClient, PurchaseOrder, PurchaseOrderLine, Supplier } from '@prisma/client'
-import {
-  canTransition,
-  evaluateAutoSend,
-  poNumberFor,
-  type PoStatus
-} from '../../shared/ordering'
+import { canTransition, evaluateAutoSend, poNumberFor, type PoStatus } from '../../shared/ordering'
 import { audit } from './audit'
 import { getAdapter } from './adapters/registry'
 import type { PoForAdapter } from './adapters/types'
@@ -83,12 +79,17 @@ export async function transition(
     data: { status: to, ...extra }
   })
   if (r.count === 0)
-    throw new OrderingError('This order was already changed or is already being sent. Refresh and check its status.')
+    throw new OrderingError(
+      'This order was already changed or is already being sent. Refresh and check its status.'
+    )
   await audit(db, actor, 'PO', poId, `STATUS_${to}`, { from: froms, ...details })
 }
 
 async function recomputeTotal(db: Db, poId: number): Promise<void> {
-  const lines = await db.purchaseOrderLine.findMany({ where: { poId }, select: { lineTotalCents: true } })
+  const lines = await db.purchaseOrderLine.findMany({
+    where: { poId },
+    select: { lineTotalCents: true }
+  })
   await db.purchaseOrder.update({
     where: { id: poId },
     data: { totalCents: lines.reduce((s, l) => s + l.lineTotalCents, 0) }
@@ -105,9 +106,14 @@ export interface NewLine {
 }
 
 async function lineData(db: Db, supplierId: number, l: NewLine) {
-  if (!Number.isInteger(l.qty) || l.qty < 1) throw new OrderingError('Quantity must be a whole number, 1 or more')
-  const si = await db.supplierItem.findUnique({ where: { id: l.supplierItemId }, include: { product: true } })
-  if (!si || si.supplierId !== supplierId) throw new OrderingError('That item is not linked to this supplier')
+  if (!Number.isInteger(l.qty) || l.qty < 1)
+    throw new OrderingError('Quantity must be a whole number, 1 or more')
+  const si = await db.supplierItem.findUnique({
+    where: { id: l.supplierItemId },
+    include: { product: true }
+  })
+  if (!si || si.supplierId !== supplierId)
+    throw new OrderingError('That item is not linked to this supplier')
   return {
     productId: si.productId,
     supplierItemId: si.id,
@@ -125,7 +131,13 @@ async function lineData(db: Db, supplierId: number, l: NewLine) {
 export async function createDraft(
   db: PrismaClient,
   actor: Actor,
-  input: { supplierId: number; lines: NewLine[]; source?: 'MANUAL' | 'AUTO'; notes?: string; now?: Date }
+  input: {
+    supplierId: number
+    lines: NewLine[]
+    source?: 'MANUAL' | 'AUTO'
+    notes?: string
+    now?: Date
+  }
 ): Promise<PoWithLines> {
   if (input.lines.length === 0) throw new OrderingError('Add at least one line')
   const id = await db.$transaction(async (tx) => {
@@ -142,13 +154,21 @@ export async function createDraft(
         lines: { create: data }
       }
     })
-    await audit(tx, actor, 'PO', po.id, 'CREATE', { source: input.source ?? 'MANUAL', lines: data.length })
+    await audit(tx, actor, 'PO', po.id, 'CREATE', {
+      source: input.source ?? 'MANUAL',
+      lines: data.length
+    })
     return po.id
   })
   return getPo(db, id)
 }
 
-export async function addLine(db: PrismaClient, actor: Actor, poId: number, l: NewLine): Promise<void> {
+export async function addLine(
+  db: PrismaClient,
+  actor: Actor,
+  poId: number,
+  l: NewLine
+): Promise<void> {
   await db.$transaction(async (tx) => {
     const po = await getPo(tx, poId)
     assertDraft(po)
@@ -163,9 +183,18 @@ export async function addLine(db: PrismaClient, actor: Actor, poId: number, l: N
   })
 }
 
-export async function updateLineQty(db: Db, actor: Actor, lineId: number, qty: number): Promise<void> {
-  if (!Number.isInteger(qty) || qty < 1) throw new OrderingError('Quantity must be a whole number, 1 or more')
-  const line = await db.purchaseOrderLine.findUnique({ where: { id: lineId }, include: { po: true } })
+export async function updateLineQty(
+  db: Db,
+  actor: Actor,
+  lineId: number,
+  qty: number
+): Promise<void> {
+  if (!Number.isInteger(qty) || qty < 1)
+    throw new OrderingError('Quantity must be a whole number, 1 or more')
+  const line = await db.purchaseOrderLine.findUnique({
+    where: { id: lineId },
+    include: { po: true }
+  })
   if (!line) throw new OrderingError('Line not found')
   assertDraft(line.po)
   await db.purchaseOrderLine.update({
@@ -177,7 +206,10 @@ export async function updateLineQty(db: Db, actor: Actor, lineId: number, qty: n
 }
 
 export async function removeLine(db: PrismaClient, actor: Actor, lineId: number): Promise<void> {
-  const line = await db.purchaseOrderLine.findUnique({ where: { id: lineId }, include: { po: true } })
+  const line = await db.purchaseOrderLine.findUnique({
+    where: { id: lineId },
+    include: { po: true }
+  })
   if (!line) throw new OrderingError('Line not found')
   assertDraft(line.po)
   await db.purchaseOrderLine.delete({ where: { id: lineId } })
@@ -198,9 +230,22 @@ export async function unapprovePo(db: PrismaClient, actor: Actor, poId: number):
   await transition(db, actor, poId, 'APPROVED', 'DRAFT', { approvedAt: undefined })
 }
 
-export async function cancelPo(db: PrismaClient, actor: Actor, poId: number, reason: string): Promise<void> {
+export async function cancelPo(
+  db: PrismaClient,
+  actor: Actor,
+  poId: number,
+  reason: string
+): Promise<void> {
   const po = await getPo(db, poId)
-  await transition(db, actor, poId, po.status as PoStatus, 'CANCELLED', { closedAt: new Date() }, { reason })
+  await transition(
+    db,
+    actor,
+    poId,
+    po.status as PoStatus,
+    'CANCELLED',
+    { closedAt: new Date() },
+    { reason }
+  )
 }
 
 /** Send state UNKNOWN or FAILED is resolved by a person, never silently retried. */
@@ -211,7 +256,15 @@ export async function resolveUnknown(
   result: 'SENT' | 'NOT_SENT'
 ): Promise<void> {
   if (result === 'SENT')
-    await transition(db, actor, poId, 'UNKNOWN', 'SENT', { sentAt: new Date() }, { confirmedBy: 'person, via supplier portal' })
+    await transition(
+      db,
+      actor,
+      poId,
+      'UNKNOWN',
+      'SENT',
+      { sentAt: new Date() },
+      { confirmedBy: 'person, via supplier portal' }
+    )
   else await transition(db, actor, poId, 'UNKNOWN', 'APPROVED', {}, { confirmedNotSent: true })
 }
 
@@ -235,9 +288,20 @@ export async function markSentManually(
 
 /** At startup: anything left SENDING (crash mid-send) becomes UNKNOWN, never auto-resent. */
 export async function recoverStuckSending(db: PrismaClient): Promise<number> {
-  const stuck = await db.purchaseOrder.findMany({ where: { status: 'SENDING' }, select: { id: true } })
+  const stuck = await db.purchaseOrder.findMany({
+    where: { status: 'SENDING' },
+    select: { id: true }
+  })
   for (const p of stuck)
-    await transition(db, SYSTEM_ACTOR, p.id, 'SENDING', 'UNKNOWN', {}, { reason: 'app stopped during send' })
+    await transition(
+      db,
+      SYSTEM_ACTOR,
+      p.id,
+      'SENDING',
+      'UNKNOWN',
+      {},
+      { reason: 'app stopped during send' }
+    )
   return stuck.length
 }
 
@@ -252,7 +316,8 @@ export async function sendPo(
   poId: number
 ): Promise<{ status: PoStatus; message: string }> {
   const po = await getPo(db, poId)
-  if (po.status !== 'APPROVED') throw new OrderingError(`Only an approved order can be sent (this one is ${po.status})`)
+  if (po.status !== 'APPROVED')
+    throw new OrderingError(`Only an approved order can be sent (this one is ${po.status})`)
   const adapter = getAdapter(po.supplier.orderingMethod)
   const sup = await toAdapterSupplier(db, po.supplier)
   const caps = adapter.capabilities(sup)
@@ -260,9 +325,12 @@ export async function sendPo(
     throw new OrderingError(`${po.supplier.name}: ${caps.statusDetail}`)
   const hasControlled = po.lines.some((l) => l.isControlled)
   if (hasControlled) {
-    if (actor.userId == null) throw new OrderingError('Controlled items can only be ordered by a Manager')
+    if (actor.userId == null)
+      throw new OrderingError('Controlled items can only be ordered by a Manager')
     if (caps.requiresLicenceForControlled && !sup.has('licenceNumber'))
-      throw new OrderingError('This order has controlled items: enter the pharmacist licence number in Settings first')
+      throw new OrderingError(
+        'This order has controlled items: enter the pharmacist licence number in Settings first'
+      )
   }
 
   await transition(db, actor, poId, 'APPROVED', 'SENDING', { sendMethod: adapter.key })
@@ -321,10 +389,13 @@ export interface DraftSummary {
 export function noticeText(drafts: DraftSummary[]): string {
   const waiting = drafts.filter((d) => !d.autoSent)
   const sent = drafts.filter((d) => d.autoSent)
-  const fmt = (d: DraftSummary): string => `${d.supplierName} (${d.items} items, ${formatCurrency(d.totalCents)})`
+  const fmt = (d: DraftSummary): string =>
+    `${d.supplierName} (${d.items} items, ${formatCurrency(d.totalCents)})`
   const parts: string[] = []
   if (waiting.length)
-    parts.push(`${waiting.length} draft order${waiting.length === 1 ? '' : 's'} ready: ${waiting.map(fmt).join(', ')}`)
+    parts.push(
+      `${waiting.length} draft order${waiting.length === 1 ? '' : 's'} ready: ${waiting.map(fmt).join(', ')}`
+    )
   if (sent.length) parts.push(`Auto-sent: ${sent.map(fmt).join(', ')}`)
   return parts.join('. ')
 }
@@ -341,7 +412,9 @@ export async function runDailySuggestions(
   const s = await buildSuggestions(db, now)
   const drafts: DraftSummary[] = []
   for (const g of s.groups) {
-    const existing = await db.purchaseOrder.findFirst({ where: { supplierId: g.supplierId, status: 'DRAFT' } })
+    const existing = await db.purchaseOrder.findFirst({
+      where: { supplierId: g.supplierId, status: 'DRAFT' }
+    })
     if (existing) continue
     const po = await createDraft(db, SYSTEM_ACTOR, {
       supplierId: g.supplierId,
@@ -377,6 +450,11 @@ export async function runDailySuggestions(
     drafts.push(summary)
   }
   const notice = noticeText(drafts)
-  if (notice) await setSetting(db, 'ordering.lastNotice', JSON.stringify({ at: now.toISOString(), text: notice }))
+  if (notice)
+    await setSetting(
+      db,
+      'ordering.lastNotice',
+      JSON.stringify({ at: now.toISOString(), text: notice })
+    )
   return { drafts, notice }
 }

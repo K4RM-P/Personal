@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- Prisma query results are inferred */
 import type { PrismaClient } from '@prisma/client'
 import {
   matchInvoiceToPo,
@@ -33,11 +34,27 @@ async function ensureReceivable(db: Db, actor: Actor, poId: number): Promise<voi
   if (RECEIVABLE_STATUSES.includes(s)) return
   if (s === 'APPROVED') {
     await transition(db, actor, poId, 'APPROVED', 'SENDING', { sendMethod: 'MANUAL' })
-    await transition(db, actor, poId, 'SENDING', 'SENT', { sentAt: new Date() }, { note: 'goods arrived' })
+    await transition(
+      db,
+      actor,
+      poId,
+      'SENDING',
+      'SENT',
+      { sentAt: new Date() },
+      { note: 'goods arrived' }
+    )
     return
   }
   if (s === 'UNKNOWN') {
-    await transition(db, actor, poId, 'UNKNOWN', 'SENT', { sentAt: new Date() }, { note: 'confirmed by receipt of goods' })
+    await transition(
+      db,
+      actor,
+      poId,
+      'UNKNOWN',
+      'SENT',
+      { sentAt: new Date() },
+      { note: 'confirmed by receipt of goods' }
+    )
     return
   }
   throw new OrderingError(`This order is ${s} and cannot be received`)
@@ -64,7 +81,8 @@ export async function receiveInTx(
     }
   })
   for (const input of lines) {
-    if (!Number.isInteger(input.qty) || input.qty < 0) throw new OrderingError('Received quantity must be 0 or more')
+    if (!Number.isInteger(input.qty) || input.qty < 0)
+      throw new OrderingError('Received quantity must be 0 or more')
     const line = po.lines.find((l) => l.id === input.poLineId)
     if (!line) throw new OrderingError('That line is not on this order')
     const received = line.qtyReceived + input.qty
@@ -148,11 +166,17 @@ export interface InvoicePreview {
   totalsMatch: boolean | null
 }
 
-export async function invoiceDuplicateReason(db: Db, i: Pick<InvoiceInput, 'supplierId' | 'invoiceNumber' | 'fileHash'>): Promise<string | null> {
+export async function invoiceDuplicateReason(
+  db: Db,
+  i: Pick<InvoiceInput, 'supplierId' | 'invoiceNumber' | 'fileHash'>
+): Promise<string | null> {
   const byNum = await db.supplierInvoice.findUnique({
-    where: { supplierId_invoiceNumber: { supplierId: i.supplierId, invoiceNumber: i.invoiceNumber } }
+    where: {
+      supplierId_invoiceNumber: { supplierId: i.supplierId, invoiceNumber: i.invoiceNumber }
+    }
   })
-  if (byNum) return `Invoice ${i.invoiceNumber} was already applied on ${byNum.appliedAt.toLocaleDateString()}`
+  if (byNum)
+    return `Invoice ${i.invoiceNumber} was already applied on ${byNum.appliedAt.toLocaleDateString()}`
   const byHash = await db.supplierInvoice.findUnique({ where: { fileHash: i.fileHash } })
   if (byHash) return `This exact file was already applied as invoice ${byHash.invoiceNumber}`
   return null
@@ -160,7 +184,8 @@ export async function invoiceDuplicateReason(db: Db, i: Pick<InvoiceInput, 'supp
 
 async function buildPlan(db: PrismaClient, i: InvoiceInput, tiers: PricingTier[]) {
   const po = await getPo(db, i.poId)
-  if (po.supplierId !== i.supplierId) throw new OrderingError('That order belongs to a different supplier')
+  if (po.supplierId !== i.supplierId)
+    throw new OrderingError('That order belongs to a different supplier')
   const match = matchInvoiceToPo(
     i.lines,
     po.lines.map((l) => ({
@@ -182,7 +207,9 @@ async function buildPlan(db: PrismaClient, i: InvoiceInput, tiers: PricingTier[]
       include: { product: true }
     })
     if (!si) continue
-    const siblings = await db.supplierItem.count({ where: { productId: si.productId, id: { not: si.id } } })
+    const siblings = await db.supplierItem.count({
+      where: { productId: si.productId, id: { not: si.id } }
+    })
     const plan = planCostUpdate({
       supplierItem: si,
       product: si.product,
@@ -191,7 +218,8 @@ async function buildPlan(db: PrismaClient, i: InvoiceInput, tiers: PricingTier[]
       newRetailCents: m.invoiceLine.retailCents,
       tiers
     })
-    const retailChanged = m.invoiceLine.retailCents != null && m.invoiceLine.retailCents !== si.supplierRetailCents
+    const retailChanged =
+      m.invoiceLine.retailCents != null && m.invoiceLine.retailCents !== si.supplierRetailCents
     if (plan.supplierCost || plan.productCost || plan.productPrice || retailChanged)
       changes.push({
         supplierItemId: si.id,
@@ -245,7 +273,8 @@ export async function applyInvoice(
           poId: i.poId,
           invoiceNumber: i.invoiceNumber,
           fileHash: i.fileHash,
-          totalCents: i.declaredTotalCents ?? i.lines.reduce((s, l) => s + l.qtyShipped * l.unitCostCents, 0),
+          totalCents:
+            i.declaredTotalCents ?? i.lines.reduce((s, l) => s + l.qtyShipped * l.unitCostCents, 0),
           appliedByUserId: actor.userId
         }
       })
@@ -280,7 +309,8 @@ export async function applyInvoice(
         const pdata: { costCents?: number; priceCents?: number } = {}
         if (c.productCost) pdata.costCents = c.productCost.to
         if (c.productPrice) pdata.priceCents = c.productPrice.to
-        if (Object.keys(pdata).length) await tx.product.update({ where: { id: c.productId }, data: pdata })
+        if (Object.keys(pdata).length)
+          await tx.product.update({ where: { id: c.productId }, data: pdata })
         if (c.supplierCost) {
           const si = await tx.supplierItem.findUnique({ where: { id: c.supplierItemId } })
           await tx.supplierCostChange.create({

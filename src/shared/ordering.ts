@@ -156,9 +156,11 @@ export interface ExclusionInput {
  * Controlled/narcotic items and any DIN item the pharmacy has not explicitly allowed are out.
  */
 export function autoOrderExclusion(i: ExclusionInput): string | null {
-  if (i.productControlled || i.itemControlled) return 'Controlled substance: manual Manager order only'
+  if (i.productControlled || i.itemControlled)
+    return 'Controlled substance: manual Manager order only'
   const hasDin = !!i.din && !/^0+$/.test(i.din)
-  if (hasDin && !i.dinOrderingAllowed) return 'DIN item: stays in the dispensing system unless allowed'
+  if (hasDin && !i.dinOrderingAllowed)
+    return 'DIN item: stays in the dispensing system unless allowed'
   return null
 }
 
@@ -228,7 +230,11 @@ export interface InvoiceMatchResult {
   shorts: { poLineId: number; outstanding: number; shipped: number }[]
 }
 
-const normItem = (s: string): string => s.trim().replace(/^0+(?=\d)/, '').toUpperCase()
+const normItem = (s: string): string =>
+  s
+    .trim()
+    .replace(/^0+(?=\d)/, '')
+    .toUpperCase()
 const normUpc = (s?: string | null): string => (s ?? '').replace(/\D/g, '').replace(/^0+/, '')
 
 export function matchInvoiceToPo(lines: InvoiceLine[], poLines: PoLineLite[]): InvoiceMatchResult {
@@ -345,4 +351,14 @@ export function poNumberFor(date: Date, seq: number): string {
 export function csvEscape(v: string | number): string {
   const s = String(v)
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+/** True when the configured HH:MM has passed today and the daily job has not run yet today. */
+export function isSuggestionDue(now: Date, suggestTime: string, lastRunDate: string): boolean {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(suggestTime)
+  if (!m) return false
+  const due = new Date(now)
+  due.setHours(Number(m[1]), Number(m[2]), 0, 0)
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return now >= due && lastRunDate !== today
 }

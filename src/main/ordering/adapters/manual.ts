@@ -10,7 +10,8 @@ export const manualAdapter: SupplierAdapter = {
       key: 'manual',
       label: 'Manual / export',
       status: 'READY',
-      statusDetail: 'Export the order (PDF, CSV or quick-order list), place it with the supplier, then mark it sent.',
+      statusDetail:
+        'Export the order (PDF, CSV or quick-order list), place it with the supplier, then mark it sent.',
       canSend: false,
       canCheckStatus: false,
       canFetchInvoices: false,
@@ -26,10 +27,16 @@ export const manualAdapter: SupplierAdapter = {
         [l.supplierItemNumber, l.upc ?? '', l.description, l.qtyOrdered].map(csvEscape).join(',')
       )
     ]
-    return { filename: `${po.poNumber}.csv`, contentType: 'text/csv', content: rows.join('\r\n') + '\r\n' }
+    return {
+      filename: `${po.poNumber}.csv`,
+      contentType: 'text/csv',
+      content: rows.join('\r\n') + '\r\n'
+    }
   },
   async send() {
-    throw new OrderingError('This supplier is ordered manually: export the order, then mark it sent.')
+    throw new OrderingError(
+      'This supplier is ordered manually: export the order, then mark it sent.'
+    )
   },
   async checkStatus() {
     return { status: 'UNKNOWN' as const, detail: 'Manual suppliers have no status feed.' }

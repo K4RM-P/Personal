@@ -9,6 +9,9 @@ import icon from '../../resources/icon.png?asset'
 import { getDb, closeDb } from './db/prisma'
 import { listPendingMigrations, runPendingMigrations } from './db/migrate'
 import { registerAllHandlers } from './ipc'
+import { broadcastOrderingNotice } from './ipc/orderingHandlers'
+import { initOrderingScheduler } from './ordering/scheduler'
+import { setPackagedBuild } from './ordering/adapters/registry'
 import { recoverUnknownOnStartup } from './payment/terminalService'
 import { applyPendingRestoreIfStaged } from './backup/backupService'
 import { resolveDbFilePath } from './backup/dbPath'
@@ -275,6 +278,7 @@ app.whenReady().then(async () => {
     return
   }
 
+  setPackagedBuild(app.isPackaged)
   registerAllHandlers(db)
   registerUpdateHandlers(updateService, updateStore)
 
@@ -330,6 +334,10 @@ app.whenReady().then(async () => {
   // Polls for a due scheduled Google Drive auto-backup — see
   // main/backup/driveBackupScheduler.ts. Same fire-and-forget lifecycle.
   initDriveBackupScheduler(db, buildBackupEnv())
+
+  // Daily supplier-order suggestions (drafts only; auto-send is per supplier and OFF by default).
+  // See main/ordering/scheduler.ts.
+  initOrderingScheduler(db, broadcastOrderingNotice)
 })
 
 app.on('window-all-closed', () => {

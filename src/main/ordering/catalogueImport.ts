@@ -185,9 +185,11 @@ export async function previewCatalogueImport(
     unchanged,
     missingFromFile: missing,
     linkable,
-    sample: items
-      .slice(0, 8)
-      .map((x) => ({ itemNumber: x.itemNumber, description: x.description, costCents: x.costCents }))
+    sample: items.slice(0, 8).map((x) => ({
+      itemNumber: x.itemNumber,
+      description: x.description,
+      costCents: x.costCents
+    }))
   }
 }
 
@@ -362,7 +364,8 @@ export function parseMappedInvoice(
       retailCents: parseMoneyToCents(r.retail)
     })
   }
-  if (!invoiceNumber) throw new OrderingError('No invoice number found: map the column or type it in')
+  if (!invoiceNumber)
+    throw new OrderingError('No invoice number found: map the column or type it in')
   return {
     invoiceNumber,
     lines,

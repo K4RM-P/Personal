@@ -6,7 +6,8 @@ import { NeedsSpecError } from '../types'
  * Needed: a real file downloaded from the pharmacy's own account (see docs/ordering/).
  * Until FORMATS.kfInvoice.confirmed, this refuses to run. Use the column-mapping import instead.
  */
-export function parseKfInvoice(_file: Buffer): never {
+export function parseKfInvoice(file: Buffer): never {
+  void file
   void FORMATS.kfInvoice
   throw new NeedsSpecError('Kohl & Frisch electronic invoice format')
 }

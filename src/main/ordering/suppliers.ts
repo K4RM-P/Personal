@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- Prisma query results are inferred */
 import type { PrismaClient, Supplier } from '@prisma/client'
 import { audit } from './audit'
 import { getAdapter, listAdapterKeys } from './adapters/registry'
@@ -109,7 +110,8 @@ export async function updateSupplier(
   if (!cur) throw new OrderingError('Supplier not found')
   if (patch.orderingMethod && !listAdapterKeys().some((k) => k.key === patch.orderingMethod))
     throw new OrderingError('That ordering method is not available')
-  const nonNegInt = (n: number | undefined): boolean => n === undefined || (Number.isInteger(n) && n >= 0)
+  const nonNegInt = (n: number | undefined): boolean =>
+    n === undefined || (Number.isInteger(n) && n >= 0)
   if (
     !nonNegInt(patch.autoSendMaxOrderCents) ||
     !nonNegInt(patch.autoSendMaxLineQty) ||
@@ -179,13 +181,16 @@ export interface LinkInput {
 
 export async function linkSupplierItem(db: Db, actor: Actor, i: LinkInput): Promise<number> {
   if (!i.supplierItemNumber.trim()) throw new OrderingError('Supplier item number is required')
-  if (!Number.isInteger(i.costCents) || i.costCents < 0) throw new OrderingError('Cost must be in whole cents')
+  if (!Number.isInteger(i.costCents) || i.costCents < 0)
+    throw new OrderingError('Cost must be in whole cents')
   const pack = i.packSize ?? 1
   if (!Number.isInteger(pack) || pack < 1) throw new OrderingError('Pack size must be 1 or more')
   const existing = await db.supplierItem.findUnique({
     where: { supplierId_productId: { supplierId: i.supplierId, productId: i.productId } }
   })
-  const others = await db.supplierItem.count({ where: { productId: i.productId, supplierId: { not: i.supplierId } } })
+  const others = await db.supplierItem.count({
+    where: { productId: i.productId, supplierId: { not: i.supplierId } }
+  })
   const preferred = i.isPreferred ?? (existing ? existing.isPreferred : others === 0)
   const data = {
     supplierItemNumber: i.supplierItemNumber.trim(),
@@ -201,7 +206,9 @@ export async function linkSupplierItem(db: Db, actor: Actor, i: LinkInput): Prom
   }
   const row = existing
     ? await db.supplierItem.update({ where: { id: existing.id }, data })
-    : await db.supplierItem.create({ data: { ...data, supplierId: i.supplierId, productId: i.productId } })
+    : await db.supplierItem.create({
+        data: { ...data, supplierId: i.supplierId, productId: i.productId }
+      })
   if (preferred)
     await db.supplierItem.updateMany({
       where: { productId: i.productId, id: { not: row.id } },

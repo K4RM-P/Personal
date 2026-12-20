@@ -13,7 +13,8 @@ export const mckessonDirectAdapter: SupplierAdapter = {
       key: 'mckesson-direct',
       label: 'McKesson direct (Web Services / Hub API)',
       status: 'NEEDS_SPEC',
-      statusDetail: 'Requires McKesson integration approval. See docs/ordering/mckesson-request.md.',
+      statusDetail:
+        'Requires McKesson integration approval. See docs/ordering/mckesson-request.md.',
       canSend: false,
       canCheckStatus: false,
       canFetchInvoices: false,

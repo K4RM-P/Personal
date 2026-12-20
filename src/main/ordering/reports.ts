@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/explicit-function-return-type -- Prisma query results are inferred */
 import type { PrismaClient } from '@prisma/client'
 import { avgDailySales, OPEN_ON_ORDER_STATUSES } from '../../shared/ordering'
 
@@ -23,7 +24,11 @@ export async function openPoReport(db: PrismaClient) {
 
 export async function backorderReport(db: PrismaClient) {
   const lines = await db.purchaseOrderLine.findMany({
-    where: { qtyBackordered: { gt: 0 }, closedShort: false, po: { status: { notIn: ['CANCELLED'] } } },
+    where: {
+      qtyBackordered: { gt: 0 },
+      closedShort: false,
+      po: { status: { notIn: ['CANCELLED'] } }
+    },
     include: { po: { select: { poNumber: true, supplier: { select: { name: true } } } } }
   })
   return lines.map((l) => ({
@@ -49,7 +54,11 @@ export async function purchasesBySupplier(db: PrismaClient, from: Date, to: Date
     t.spendCents += r.lines.reduce((s, l) => s + l.qtySellingUnits * l.unitCostCents, 0)
     totals.set(r.supplierId, t)
   }
-  return [...totals.entries()].map(([id, t]) => ({ supplierId: id, supplier: suppliers.get(id) ?? '', ...t }))
+  return [...totals.entries()].map(([id, t]) => ({
+    supplierId: id,
+    supplier: suppliers.get(id) ?? '',
+    ...t
+  }))
 }
 
 export async function costChangeReport(db: PrismaClient, from: Date, to: Date) {
@@ -58,7 +67,12 @@ export async function costChangeReport(db: PrismaClient, from: Date, to: Date) {
     orderBy: { createdAt: 'desc' }
   })
   const products = new Map(
-    (await db.product.findMany({ where: { id: { in: rows.map((r) => r.productId) } }, select: { id: true, name: true } })).map((p) => [p.id, p.name])
+    (
+      await db.product.findMany({
+        where: { id: { in: rows.map((r) => r.productId) } },
+        select: { id: true, name: true }
+      })
+    ).map((p) => [p.id, p.name])
   )
   return rows.map((r) => ({
     at: r.createdAt,
@@ -86,7 +100,11 @@ export async function stockValueAtCost(db: PrismaClient) {
 export async function overstockReport(db: PrismaClient, days = 60, now = new Date()) {
   const since = new Date(now.getTime() - days * DAY)
   const sold = await db.transactionItem.findMany({
-    where: { isVoided: false, productId: { not: null }, transaction: { status: 'COMPLETED', createdAt: { gte: since } } },
+    where: {
+      isVoided: false,
+      productId: { not: null },
+      transaction: { status: 'COMPLETED', createdAt: { gte: since } }
+    },
     select: { productId: true },
     distinct: ['productId']
   })
@@ -97,7 +115,12 @@ export async function overstockReport(db: PrismaClient, days = 60, now = new Dat
   })
   return stocked
     .filter((p) => !soldIds.has(p.id))
-    .map((p) => ({ productId: p.id, name: p.name, onHand: p.currentOnHand, valueCents: p.costCents * p.currentOnHand }))
+    .map((p) => ({
+      productId: p.id,
+      name: p.name,
+      onHand: p.currentOnHand,
+      valueCents: p.costCents * p.currentOnHand
+    }))
     .sort((a, b) => b.valueCents - a.valueCents)
 }
 
@@ -113,17 +136,30 @@ export async function lostSalesEstimate(db: PrismaClient, now = new Date()) {
   const since = new Date(now.getTime() - 28 * DAY)
   const sold = await db.transactionItem.groupBy({
     by: ['productId'],
-    where: { isVoided: false, productId: { in: products.map((p) => p.id) }, transaction: { status: 'COMPLETED', createdAt: { gte: since } } },
+    where: {
+      isVoided: false,
+      productId: { in: products.map((p) => p.id) },
+      transaction: { status: 'COMPLETED', createdAt: { gte: since } }
+    },
     _sum: { quantity: true }
   })
   const soldBy = new Map(sold.map((s) => [s.productId!, s._sum.quantity ?? 0]))
   return products
     .map((p) => {
-      const open = p.stockZeroSince ? Math.max(0, Math.floor((now.getTime() - p.stockZeroSince.getTime()) / DAY)) : 0
+      const open = p.stockZeroSince
+        ? Math.max(0, Math.floor((now.getTime() - p.stockZeroSince.getTime()) / DAY))
+        : 0
       const days = p.zeroStockDays + open
       const avg = avgDailySales(soldBy.get(p.id) ?? 0, 28)
       const units = Math.round(days * avg * 100) / 100
-      return { productId: p.id, name: p.name, daysAtZero: days, avgDaily: avg, lostUnits: units, lostCents: Math.round(units * p.priceCents) }
+      return {
+        productId: p.id,
+        name: p.name,
+        daysAtZero: days,
+        avgDaily: avg,
+        lostUnits: units,
+        lostCents: Math.round(units * p.priceCents)
+      }
     })
     .filter((r) => r.daysAtZero > 0)
     .sort((a, b) => b.lostCents - a.lostCents)
@@ -132,8 +168,12 @@ export async function lostSalesEstimate(db: PrismaClient, now = new Date()) {
 export async function orderingDashboard(db: PrismaClient) {
   const [drafts, out, back] = await Promise.all([
     db.purchaseOrder.count({ where: { status: 'DRAFT' } }),
-    db.purchaseOrder.count({ where: { status: { in: ['SENT', 'ACKNOWLEDGED', 'PARTIALLY_RECEIVED', 'UNKNOWN'] } } }),
-    db.purchaseOrderLine.count({ where: { qtyBackordered: { gt: 0 }, closedShort: false, po: { status: { not: 'CANCELLED' } } } })
+    db.purchaseOrder.count({
+      where: { status: { in: ['SENT', 'ACKNOWLEDGED', 'PARTIALLY_RECEIVED', 'UNKNOWN'] } }
+    }),
+    db.purchaseOrderLine.count({
+      where: { qtyBackordered: { gt: 0 }, closedShort: false, po: { status: { not: 'CANCELLED' } } }
+    })
   ])
   return { drafts, ordersOut: out, backorders: back }
 }

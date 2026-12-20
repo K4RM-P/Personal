@@ -6,6 +6,7 @@ import {
   computeAutoRule,
   costPerEach,
   evaluateAutoSend,
+  isSuggestionDue,
   matchInvoiceToPo,
   PO_STATUSES,
   PO_TRANSITIONS,
@@ -26,14 +27,23 @@ describe('reorder maths', () => {
   })
   it('rounds up fractional velocity and ignores float noise', () => {
     // 0.1 x 30 = 3.0000000000000004 must still be 3, not 4
-    expect(computeAutoRule({ avgDaily: 0.1, leadTimeDays: 27, safetyDays: 3, cycleDays: 0 }).minQty).toBe(3)
-    expect(computeAutoRule({ avgDaily: 0.3, leadTimeDays: 1, safetyDays: 3, cycleDays: 7 })).toEqual({
+    expect(
+      computeAutoRule({ avgDaily: 0.1, leadTimeDays: 27, safetyDays: 3, cycleDays: 0 }).minQty
+    ).toBe(3)
+    expect(
+      computeAutoRule({ avgDaily: 0.3, leadTimeDays: 1, safetyDays: 3, cycleDays: 7 })
+    ).toEqual({
       minQty: 2,
       maxQty: 5
     })
   })
   it('zero velocity never triggers an order', () => {
-    const r = computeAutoRule({ avgDaily: avgDailySales(0, 28), leadTimeDays: 1, safetyDays: 3, cycleDays: 7 })
+    const r = computeAutoRule({
+      avgDaily: avgDailySales(0, 28),
+      leadTimeDays: 1,
+      safetyDays: 3,
+      cycleDays: 7
+    })
     expect(r).toEqual({ minQty: 0, maxQty: 0 })
     expect(suggestQuantity({ onHand: 0, onOrder: 0, ...r, packSize: 1 })).toBe(0)
   })
@@ -61,8 +71,22 @@ describe('reorder maths', () => {
 })
 
 describe('supplier choice', () => {
-  const a = { id: 1, supplierId: 1, costCents: 1200, packSize: 12, isPreferred: false, discontinued: false } // 100 each
-  const b = { id: 2, supplierId: 2, costCents: 110, packSize: 1, isPreferred: true, discontinued: false } // 110 each
+  const a = {
+    id: 1,
+    supplierId: 1,
+    costCents: 1200,
+    packSize: 12,
+    isPreferred: false,
+    discontinued: false
+  } // 100 each
+  const b = {
+    id: 2,
+    supplierId: 2,
+    costCents: 110,
+    packSize: 1,
+    isPreferred: true,
+    discontinued: false
+  } // 110 each
   it('picks preferred by default and the cheaper per-each when asked', () => {
     expect(pickSupplierItem([a, b], false)?.id).toBe(2)
     expect(pickSupplierItem([a, b], true)?.id).toBe(1)
@@ -74,7 +98,12 @@ describe('supplier choice', () => {
 })
 
 describe('controlled substance exclusion', () => {
-  const base = { productControlled: false, itemControlled: false, din: null, dinOrderingAllowed: false }
+  const base = {
+    productControlled: false,
+    itemControlled: false,
+    din: null,
+    dinOrderingAllowed: false
+  }
   it('allows plain front-store items', () => expect(autoOrderExclusion(base)).toBeNull())
   it('excludes manually flagged and catalogue-flagged controlled items', () => {
     expect(autoOrderExclusion({ ...base, productControlled: true })).toMatch(/Controlled/)
@@ -88,7 +117,9 @@ describe('controlled substance exclusion', () => {
     expect(autoOrderExclusion({ ...base, din: '00000000' })).toBeNull()
   })
   it('an allowed DIN never overrides controlled', () => {
-    expect(autoOrderExclusion({ ...base, productControlled: true, din: '1', dinOrderingAllowed: true })).not.toBeNull()
+    expect(
+      autoOrderExclusion({ ...base, productControlled: true, din: '1', dinOrderingAllowed: true })
+    ).not.toBeNull()
   })
 })
 
@@ -101,11 +132,14 @@ describe('auto-send limits', () => {
     maxOrderCents: 20_000,
     maxLineQty: 5
   }
-  it('is off by default', () => expect(evaluateAutoSend({ ...ok, enabled: false }).allowed).toBe(false))
+  it('is off by default', () =>
+    expect(evaluateAutoSend({ ...ok, enabled: false }).allowed).toBe(false))
   it('allows within limits', () => expect(evaluateAutoSend(ok).allowed).toBe(true))
   it('waits for approval when over the dollar limit or a line limit', () => {
     expect(evaluateAutoSend({ ...ok, totalCents: 20_001 }).allowed).toBe(false)
-    expect(evaluateAutoSend({ ...ok, lines: [{ qty: 6, isControlled: false }] }).allowed).toBe(false)
+    expect(evaluateAutoSend({ ...ok, lines: [{ qty: 6, isControlled: false }] }).allowed).toBe(
+      false
+    )
   })
   it('limits of 0 (unset) never auto-send', () => {
     expect(evaluateAutoSend({ ...ok, maxOrderCents: 0 }).allowed).toBe(false)
@@ -119,7 +153,15 @@ describe('auto-send limits', () => {
 
 describe('PO state machine', () => {
   it('follows the documented happy path', () => {
-    const path = ['DRAFT', 'APPROVED', 'SENDING', 'SENT', 'ACKNOWLEDGED', 'PARTIALLY_RECEIVED', 'RECEIVED'] as const
+    const path = [
+      'DRAFT',
+      'APPROVED',
+      'SENDING',
+      'SENT',
+      'ACKNOWLEDGED',
+      'PARTIALLY_RECEIVED',
+      'RECEIVED'
+    ] as const
     for (let i = 0; i < path.length - 1; i++) expect(canTransition(path[i], path[i + 1])).toBe(true)
   })
   it('cannot skip approval or send twice', () => {
@@ -142,9 +184,33 @@ describe('PO state machine', () => {
 
 describe('invoice matching', () => {
   const po = [
-    { id: 1, productId: 1, supplierItemNumber: '000123', upc: '0001234567895', qtyOrdered: 10, qtyReceived: 0, unitCostCents: 100 },
-    { id: 2, productId: 2, supplierItemNumber: '555', upc: '999', qtyOrdered: 4, qtyReceived: 1, unitCostCents: 50 },
-    { id: 3, productId: 3, supplierItemNumber: '777', upc: null, qtyOrdered: 2, qtyReceived: 0, unitCostCents: 10 }
+    {
+      id: 1,
+      productId: 1,
+      supplierItemNumber: '000123',
+      upc: '0001234567895',
+      qtyOrdered: 10,
+      qtyReceived: 0,
+      unitCostCents: 100
+    },
+    {
+      id: 2,
+      productId: 2,
+      supplierItemNumber: '555',
+      upc: '999',
+      qtyOrdered: 4,
+      qtyReceived: 1,
+      unitCostCents: 50
+    },
+    {
+      id: 3,
+      productId: 3,
+      supplierItemNumber: '777',
+      upc: null,
+      qtyOrdered: 2,
+      qtyReceived: 0,
+      unitCostCents: 10
+    }
   ]
   it('matches by item number ignoring leading zeros, flags short, over and extras', () => {
     const r = matchInvoiceToPo(
@@ -163,7 +229,10 @@ describe('invoice matching', () => {
     expect(r.shorts.map((s) => s.poLineId).sort()).toEqual([1, 3])
   })
   it('flags a UPC match with a different item number as a substitution', () => {
-    const r = matchInvoiceToPo([{ itemNumber: 'NEW1', upc: '1234567895', qtyShipped: 10, unitCostCents: 100 }], po)
+    const r = matchInvoiceToPo(
+      [{ itemNumber: 'NEW1', upc: '1234567895', qtyShipped: 10, unitCostCents: 100 }],
+      po
+    )
     expect(r.matched[0]).toMatchObject({ poLineId: 1, kind: 'UPC_SUBSTITUTION' })
   })
   it('merges repeated invoice lines', () => {
@@ -193,12 +262,20 @@ describe('cost update planning', () => {
     expect(p.productPrice).toMatchObject({ to: 2400, reason: 'MARKUP' }) // 1500 x 1.6
   })
   it('honours pinned price', () => {
-    const p = planCostUpdate({ ...base, product: { ...base.product, isPinned: true }, newCostCents: 1500 })
+    const p = planCostUpdate({
+      ...base,
+      product: { ...base.product, isPinned: true },
+      newCostCents: 1500
+    })
     expect(p.productCost).not.toBeNull()
     expect(p.productPrice).toBeNull()
   })
   it('honours the cost override flag (and so does not reprice)', () => {
-    const p = planCostUpdate({ ...base, product: { ...base.product, costOverridden: true }, newCostCents: 1500 })
+    const p = planCostUpdate({
+      ...base,
+      product: { ...base.product, costOverridden: true },
+      newCostCents: 1500
+    })
     expect(p.supplierCost).toEqual({ from: 1000, to: 1500 })
     expect(p.productCost).toBeNull()
     expect(p.productPrice).toBeNull()
@@ -226,4 +303,15 @@ describe('cost update planning', () => {
       productPrice: null
     })
   })
+})
+
+describe('daily job timing', () => {
+  const at = (h: number, m: number): Date => new Date(2026, 11, 20, h, m)
+  it('runs once after the configured time', () => {
+    expect(isSuggestionDue(at(21, 29), '21:30', '')).toBe(false)
+    expect(isSuggestionDue(at(21, 30), '21:30', '')).toBe(true)
+    expect(isSuggestionDue(at(23, 59), '21:30', '2026-12-19')).toBe(true)
+    expect(isSuggestionDue(at(23, 59), '21:30', '2026-12-20')).toBe(false)
+  })
+  it('ignores a bad time setting', () => expect(isSuggestionDue(at(23, 0), 'soon', '')).toBe(false))
 })

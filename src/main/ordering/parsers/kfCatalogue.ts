@@ -6,7 +6,8 @@ import { NeedsSpecError } from '../types'
  * Needed: a real file downloaded from the pharmacy's own account (see docs/ordering/).
  * Until FORMATS.kfCatalogue.confirmed, this refuses to run. Use the column-mapping import instead.
  */
-export function parseKfCatalogue(_file: Buffer): never {
+export function parseKfCatalogue(file: Buffer): never {
+  void file
   void FORMATS.kfCatalogue
   throw new NeedsSpecError('Kohl & Frisch catalogue format')
 }

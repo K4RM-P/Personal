@@ -63,7 +63,11 @@ export function readMapped(
   const text = decode(buf, mapping.encoding ?? 'utf8')
   let lines: string[][]
   if (mapping.format === 'csv') lines = parseCsv(text, mapping.delimiter ?? ',')
-  else lines = text.split(/\r?\n/).filter((l) => l.trim() !== '').map((l) => [l])
+  else
+    lines = text
+      .split(/\r?\n/)
+      .filter((l) => l.trim() !== '')
+      .map((l) => [l])
   if (mapping.hasHeader) lines = lines.slice(1)
   const rows: Record<string, string>[] = []
   let rejected = 0
