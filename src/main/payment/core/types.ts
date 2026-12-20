@@ -34,25 +34,8 @@ export type AttemptKind = 'CHARGE' | 'REFUND' | 'VOID'
 /** Normalised card family as reported BY THE PROVIDER (not what the cashier picked). */
 export type CardKind = 'CREDIT' | 'DEBIT' | 'INTERAC' | 'UNKNOWN'
 
-export interface Capabilities {
-  supportsVoid: boolean
-  supportsPartialRefund: boolean
-  /** Interac / debit refunds must be done card-present on the terminal. */
-  cardPresentOnlyInteracRefund: boolean
-  supportsCancel: boolean
-  supportsTip: boolean
-  /** The terminal prints its own customer receipt (POS should not duplicate the card block by default). */
-  printsOwnReceipt: boolean
-  connection: 'cloud' | 'local'
-  /** Provider can answer "does this transaction exist" definitively by id/key (so NOT_FOUND = not charged). */
-  notFoundIsDefinitive: boolean
-  /** Hard ceiling for waiting on one terminal request before it goes UNKNOWN. */
-  maxWaitMs: number
-  /** Human label for UI. */
-  label: string
-  /** Hardware list for UI. */
-  hardware: string[]
-}
+import type { Capabilities } from '../../../shared/terminalTypes'
+export type { Capabilities }
 
 export interface AdapterConfig {
   environment: 'sandbox' | 'production'
@@ -171,7 +154,11 @@ export interface TerminalAdapter {
 /** Thrown by adapters when a request may or may not have reached the provider (timeout, drop). */
 export class AmbiguousOutcomeError extends Error {
   readonly ambiguous = true
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** Provider ref already known when the request became ambiguous (e.g. Stripe PaymentIntent id). */
+    readonly requestRef?: string
+  ) {
     super(message)
     this.name = 'AmbiguousOutcomeError'
   }

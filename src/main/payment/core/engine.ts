@@ -176,6 +176,7 @@ export class PaymentEngine {
       start = await ops.start()
     } catch (e) {
       if (e instanceof AmbiguousOutcomeError) {
+        if (e.requestRef) rec = await this.d.store.update(rec.id, { requestRef: e.requestRef }, this.now())
         rec = await this.transition(rec, 'UNKNOWN', e.message)
         this.emit(rec, 'checking', 'Checking with the terminal...')
         // Try to settle it right away by asking the provider.

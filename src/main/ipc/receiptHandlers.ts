@@ -10,6 +10,17 @@ import {
   printToPdf
 } from '../receipt/receiptPrinter'
 import { buildReceiptHtml } from '../receipt/receiptTemplate'
+import { getTerminalConfigDTO } from '../payment/terminalService'
+
+/** If the terminal prints its own receipt, do not duplicate the card section unless the pharmacy turned that on. */
+async function cardDetailsMode(db: PrismaClient): Promise<'full' | 'minimal'> {
+  try {
+    const c = await getTerminalConfigDTO(db)
+    return c.capabilities?.printsOwnReceipt && !c.printCardOnReceipt ? 'minimal' : 'full'
+  } catch {
+    return 'full'
+  }
+}
 import {
   getPrinterConfig,
   getStoreInfo,
@@ -183,15 +194,15 @@ function buildSampleTransaction(): TransactionWithItems {
 
 export function registerReceiptHandlers(db: PrismaClient): void {
   ipcMain.handle(IPC.RECEIPT_PRINT, async (_e, transaction: TransactionWithItems) => {
-    const [printerConfig, storeInfo] = await Promise.all([getPrinterConfig(db), getStoreInfo(db)])
-    return printReceipt({ transaction, printerConfig, storeInfo })
+    const [printerConfig, storeInfo, cardDetails] = await Promise.all([getPrinterConfig(db), getStoreInfo(db), cardDetailsMode(db)])
+    return printReceipt({ transaction, printerConfig, storeInfo, cardDetails })
   })
 
   ipcMain.handle(
     IPC.RECEIPT_SAVE_PDF,
     guard('Save receipt as PDF', async (_e, transaction: TransactionWithItems) => {
       const storeInfo = await getStoreInfo(db)
-      const html = buildReceiptHtml({ transaction, storeInfo })
+      const html = buildReceiptHtml({ transaction, storeInfo, cardDetails: await cardDetailsMode(db) })
       const saveResult = await dialog.showSaveDialog({
         title: 'Save receipt as PDF',
         defaultPath: `receipt-${transaction.receiptNumber}.pdf`,

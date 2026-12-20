@@ -79,6 +79,14 @@ export interface TenderLineInput {
   surchargeCents?: number
   processorTransactionId?: string
   cardLastFour?: string
+  /** Terminal-driven lines: the persisted payment attempt the provider approved (verified server-side). */
+  paymentAttemptId?: number
+  cardBrand?: string
+  entryMethod?: string
+  authCode?: string
+  emvAid?: string
+  emvAppLabel?: string
+  terminalId?: string
 
   // E_TRANSFER-specific
   eTransferEmail?: string
@@ -279,6 +287,7 @@ export interface PrintReceiptOptions {
   storeInfo?: StoreInfo
   printerConfig?: PrinterConfig
   rxFooter?: string
+  cardDetails?: 'full' | 'minimal'
 }
 
 export interface PrintReceiptResult {
@@ -627,8 +636,7 @@ export type ReportExportFormat = 'csv'
  *  - `moneris` — Moneris semi-integrated gateway
  *  - `globalpayments` — Global Payments (GP-API) semi-integrated gateway
  */
-export type PaymentProviderName =
-  'manual' | 'mock' | 'stripe' | 'square' | 'clover' | 'moneris' | 'globalpayments'
+export type PaymentProviderName = 'manual' | 'mock' | import('./paymentCatalog').TerminalProviderId
 
 export type PaymentEnvironment = 'sandbox' | 'production'
 

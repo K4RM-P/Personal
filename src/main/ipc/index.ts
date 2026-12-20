@@ -4,6 +4,7 @@ import { registerPosHandlers } from './posHandlers'
 import { registerBarcodeHandlers } from './barcodeHandlers'
 import { registerReceiptHandlers } from './receiptHandlers'
 import { registerPaymentHandlers } from './paymentHandlers'
+import { registerTerminalHandlers } from './terminalHandlers'
 import { registerComplianceHandlers } from './complianceHandlers'
 import { registerCatalogHandlers } from './catalogHandlers'
 import { registerCustomerHandlers } from './customerHandlers'
@@ -26,6 +27,7 @@ export function registerAllHandlers(db: PrismaClient): void {
   registerBarcodeHandlers(db)
   registerReceiptHandlers(db)
   registerPaymentHandlers(db)
+  registerTerminalHandlers(db)
   registerComplianceHandlers(db)
   registerCatalogHandlers(db)
   registerCustomerHandlers(db)

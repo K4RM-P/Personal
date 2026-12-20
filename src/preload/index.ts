@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { AttemptDTO, TerminalActionResult, TerminalChargeInput, TerminalConfigViewDTO, TerminalOutcomeDTO, TerminalSaveInput, TerminalStatusEvent } from '../shared/terminalTypes'
 import { IPC } from '../shared/channels'
 import type {
   CustomerDisplayState,
@@ -43,8 +44,6 @@ import type {
   RefundResult,
   VoidResult,
   ReaderStatus,
-  PaymentConfigView,
-  SavePaymentConfigInput,
   PrescriptionRecord,
   ComplianceAuditEntry,
   CustomerLedgerEntry,
@@ -254,6 +253,28 @@ const api = {
       ipcRenderer.invoke(IPC.PAYMENT_VOID, { transactionId }),
     getReaderStatus: (): Promise<ReaderStatus> => ipcRenderer.invoke(IPC.PAYMENT_GET_READER_STATUS)
   },
+  terminal: {
+    charge: (input: TerminalChargeInput): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_CHARGE, input),
+    cancel: (idempotencyKey: string): Promise<{ ok: boolean; message: string }> => ipcRenderer.invoke(IPC.TERMINAL_CANCEL, idempotencyKey),
+    resolve: (attemptId: number): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_RESOLVE, attemptId),
+    manualResolve: (a: { attemptId: number; decision: 'NOT_CHARGED' | 'CHARGED'; note: string }): Promise<TerminalOutcomeDTO> =>
+      ipcRenderer.invoke(IPC.TERMINAL_MANUAL_RESOLVE, a),
+    unresolved: (): Promise<AttemptDTO[]> => ipcRenderer.invoke(IPC.TERMINAL_UNRESOLVED),
+    refund: (a: { attemptId: number; amountCents: number; reason?: string }): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_REFUND, a),
+    voidAttempt: (attemptId: number): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_VOID, { attemptId }),
+    reverse: (attemptId: number): Promise<TerminalOutcomeDTO> => ipcRenderer.invoke(IPC.TERMINAL_REVERSE, { attemptId }),
+    pair: (input: Record<string, string>): Promise<TerminalActionResult> => ipcRenderer.invoke(IPC.TERMINAL_PAIR, input),
+    test: (): Promise<{ connected: boolean; label?: string; message?: string }> => ipcRenderer.invoke(IPC.TERMINAL_TEST),
+    getConfig: (): Promise<TerminalConfigViewDTO> => ipcRenderer.invoke(IPC.TERMINAL_GET_CONFIG),
+    saveConfig: (input: TerminalSaveInput): Promise<TerminalConfigViewDTO> => ipcRenderer.invoke(IPC.TERMINAL_SAVE_CONFIG, input),
+    oauthConnect: (provider: 'square' | 'clover'): Promise<TerminalActionResult> => ipcRenderer.invoke(IPC.TERMINAL_OAUTH_CONNECT, provider),
+    oauthCheck: (provider: 'square' | 'clover'): Promise<TerminalActionResult> => ipcRenderer.invoke(IPC.TERMINAL_OAUTH_CHECK, provider),
+    onStatus: (cb: (e: TerminalStatusEvent) => void): (() => void) => {
+      const h = (_: unknown, e: TerminalStatusEvent): void => cb(e)
+      ipcRenderer.on(IPC.TERMINAL_STATUS_EVENT, h)
+      return () => ipcRenderer.removeListener(IPC.TERMINAL_STATUS_EVENT, h)
+    }
+  },
   catalog: {
     pickFile: (): Promise<string | null> => ipcRenderer.invoke(IPC.CATALOG_PICK_FILE),
     startImport: (filePath: string): Promise<CatalogPreview> =>
@@ -315,9 +336,7 @@ const api = {
       ipcRenderer.invoke(IPC.SETTINGS_CLEAR_RECEIPT_TEMPLATE),
     setUseCustomReceiptTemplate: (enabled: boolean): Promise<{ ok: boolean }> =>
       ipcRenderer.invoke(IPC.SETTINGS_SET_USE_CUSTOM_RECEIPT_TEMPLATE, enabled),
-    getPayment: (): Promise<PaymentConfigView> => ipcRenderer.invoke(IPC.SETTINGS_GET_PAYMENT),
-    savePayment: (input: SavePaymentConfigInput): Promise<PaymentConfigView> =>
-      ipcRenderer.invoke(IPC.SETTINGS_SAVE_PAYMENT, input),
+    getPayment: (): Promise<TerminalConfigViewDTO> => ipcRenderer.invoke(IPC.SETTINGS_GET_PAYMENT),
     getCheckout: (): Promise<CheckoutSettings> => ipcRenderer.invoke(IPC.SETTINGS_GET_CHECKOUT),
     saveCheckout: (input: CheckoutSettings): Promise<CheckoutSettings> =>
       ipcRenderer.invoke(IPC.SETTINGS_SAVE_CHECKOUT, input),

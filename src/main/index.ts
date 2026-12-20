@@ -9,6 +9,7 @@ import icon from '../../resources/icon.png?asset'
 import { getDb, closeDb } from './db/prisma'
 import { listPendingMigrations, runPendingMigrations } from './db/migrate'
 import { registerAllHandlers } from './ipc'
+import { recoverUnknownOnStartup } from './payment/terminalService'
 import { applyPendingRestoreIfStaged } from './backup/backupService'
 import { resolveDbFilePath } from './backup/dbPath'
 import { initDriveBackupScheduler } from './backup/driveBackupScheduler'
@@ -288,6 +289,10 @@ app.whenReady().then(async () => {
   })
 
   startLicenseService(db)
+
+  // Resolve any card payment left PENDING/UNKNOWN by a crash or restart, by asking the provider.
+  // New card payments on this register stay blocked until each is resolved (see PaymentEngine.charge).
+  void recoverUnknownOnStartup(db).catch((e) => log('ERROR', { message: String(e), source: 'payment-recovery' }))
 
   installApplicationMenu()
 
