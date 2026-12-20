@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 /**
  * Shared types for the terminal payment framework.
  *
@@ -21,13 +22,7 @@ export type ProviderId =
 
 /** One shared state machine for every adapter (see stateMachine.ts). */
 export type TxnState =
-  | 'PENDING'
-  | 'APPROVED'
-  | 'DECLINED'
-  | 'CANCELLED'
-  | 'UNKNOWN'
-  | 'VOIDED'
-  | 'REFUNDED'
+  'PENDING' | 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'UNKNOWN' | 'VOIDED' | 'REFUNDED'
 
 export type AttemptKind = 'CHARGE' | 'REFUND' | 'VOID'
 

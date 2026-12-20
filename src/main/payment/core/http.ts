@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 import http from 'node:http'
 import https from 'node:https'
 
@@ -41,7 +42,13 @@ export class TransportError extends Error {
   }
 }
 
-const CONNECT_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN'])
+const CONNECT_CODES = new Set([
+  'ENOTFOUND',
+  'ECONNREFUSED',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'EAI_AGAIN'
+])
 
 export const nodeHttpClient: HttpClient = (req) =>
   new Promise((resolve, reject) => {
@@ -91,7 +98,8 @@ export const nodeHttpClient: HttpClient = (req) =>
     })
     r.on('error', (e: NodeJS.ErrnoException) => {
       if (e instanceof TransportError) return
-      if (!sent && e.code && CONNECT_CODES.has(e.code)) reject(new TransportError(e.message, 'connect'))
+      if (!sent && e.code && CONNECT_CODES.has(e.code))
+        reject(new TransportError(e.message, 'connect'))
       else reject(new TransportError(e.message, 'reset'))
     })
     if (payload !== undefined) r.write(payload)
@@ -104,7 +112,8 @@ export function encodeForm(obj: Record<string, unknown>): string {
   const walk = (prefix: string, v: unknown): void => {
     if (v === undefined || v === null) return
     if (Array.isArray(v)) v.forEach((x) => walk(`${prefix}[]`, x))
-    else if (typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(`${prefix}[${k}]`, x)
+    else if (typeof v === 'object')
+      for (const [k, x] of Object.entries(v)) walk(`${prefix}[${k}]`, x)
     else parts.push(`${encodeURIComponent(prefix)}=${encodeURIComponent(String(v))}`)
   }
   for (const [k, v] of Object.entries(obj)) walk(k, v)

@@ -7,7 +7,8 @@ import { ManualTerminalAdapter } from './providers/ManualTerminalAdapter'
  * Legacy single-provider accessor, kept so existing callers (manual mode) do not change.
  * Terminal-driven providers are handled by terminalService.ts and the PaymentEngine.
  */
-export async function getActiveProvider(_db: PrismaClient): Promise<PaymentProvider> {
+export async function getActiveProvider(db: PrismaClient): Promise<PaymentProvider> {
+  void db
   return createPaymentProvider('manual')
 }
 

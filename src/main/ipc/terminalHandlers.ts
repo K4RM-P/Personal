@@ -4,7 +4,11 @@ import { IPC } from '../../shared/channels'
 import { requireManager } from '../auth/session'
 import { assertLicenseAllows } from '../license/licenseRuntime'
 import { friendlyErrorMessage } from '../../shared/license'
-import type { TerminalChargeInput, TerminalOutcomeDTO, TerminalSaveInput } from '../../shared/terminalTypes'
+import type {
+  TerminalChargeInput,
+  TerminalOutcomeDTO,
+  TerminalSaveInput
+} from '../../shared/terminalTypes'
 import {
   getTerminalConfigDTO,
   listUnresolved,
@@ -22,7 +26,11 @@ import {
   terminalVoid
 } from '../payment/terminalService'
 
-const err = (e: unknown): TerminalOutcomeDTO => ({ status: 'ERROR', message: friendlyErrorMessage(e), attempt: null })
+const err = (e: unknown): TerminalOutcomeDTO => ({
+  status: 'ERROR',
+  message: friendlyErrorMessage(e),
+  attempt: null
+})
 
 /**
  * Terminal payment IPC. Secrets never cross this boundary: the renderer only ever sees "is set" flags.
@@ -46,23 +54,29 @@ export function registerTerminalHandlers(db: PrismaClient): void {
     }
   })
   ipcMain.handle(IPC.TERMINAL_UNRESOLVED, () => listUnresolved(db))
-  ipcMain.handle(IPC.TERMINAL_MANUAL_RESOLVE, async (_e, a: { attemptId: number; decision: 'NOT_CHARGED' | 'CHARGED'; note: string }) => {
-    try {
-      const user = requireManager()
-      return await terminalManualResolve(db, a.attemptId, a.decision, a.note, user.fullName)
-    } catch (e) {
-      return err(e)
+  ipcMain.handle(
+    IPC.TERMINAL_MANUAL_RESOLVE,
+    async (_e, a: { attemptId: number; decision: 'NOT_CHARGED' | 'CHARGED'; note: string }) => {
+      try {
+        const user = requireManager()
+        return await terminalManualResolve(db, a.attemptId, a.decision, a.note, user.fullName)
+      } catch (e) {
+        return err(e)
+      }
     }
-  })
-  ipcMain.handle(IPC.TERMINAL_REFUND, async (_e, a: { attemptId: number; amountCents: number; reason?: string }) => {
-    try {
-      assertLicenseAllows('refund')
-      requireManager()
-      return await terminalRefund(db, a)
-    } catch (e) {
-      return err(e)
+  )
+  ipcMain.handle(
+    IPC.TERMINAL_REFUND,
+    async (_e, a: { attemptId: number; amountCents: number; reason?: string }) => {
+      try {
+        assertLicenseAllows('refund')
+        requireManager()
+        return await terminalRefund(db, a)
+      } catch (e) {
+        return err(e)
+      }
     }
-  })
+  )
   ipcMain.handle(IPC.TERMINAL_VOID, async (_e, a: { attemptId: number }) => {
     try {
       assertLicenseAllows('refund')

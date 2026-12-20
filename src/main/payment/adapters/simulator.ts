@@ -1,10 +1,8 @@
 import type {
-  AdapterConfig,
   Capabilities,
   CardInfo,
   ChargeRequest,
   LookupRef,
-  PairInput,
   PairResult,
   ProviderTxn,
   RefundRequest,
@@ -39,8 +37,10 @@ export class SimulatorAdapter implements TerminalAdapter {
       hardware: ['None']
     }
   }
-  configure(_c: AdapterConfig): void {}
-  async pair(_i: PairInput): Promise<PairResult> {
+  configure(): void {
+    // nothing to configure
+  }
+  async pair(): Promise<PairResult> {
     return { ok: true, message: 'Simulator ready. No real payments.' }
   }
   async testConnection(): Promise<TerminalStatus> {
@@ -50,12 +50,27 @@ export class SimulatorAdapter implements TerminalAdapter {
     if (this.txns.has(req.idempotencyKey)) return { requestRef: req.idempotencyKey }
     const cents = req.amountCents % 100
     const id = `SIM-${++this.seq}`
-    const card: CardInfo = { brand: cents === 3 ? 'Interac' : 'Visa', last4: '0000', entryMethod: 'SIMULATED', authCode: 'SIM123', cardKind: cents === 3 ? 'INTERAC' : 'CREDIT' }
+    const card: CardInfo = {
+      brand: cents === 3 ? 'Interac' : 'Visa',
+      last4: '0000',
+      entryMethod: 'SIMULATED',
+      authCode: 'SIM123',
+      cardKind: cents === 3 ? 'INTERAC' : 'CREDIT'
+    }
     const txn: ProviderTxn =
-      cents === 1 ? { status: 'DECLINED', message: 'Simulated decline' }
-      : cents === 2 ? { status: 'CANCELLED', message: 'Simulated customer cancel' }
-      : cents === 4 ? { status: 'PENDING' }
-      : { status: 'APPROVED', providerTxnId: id, amountCents: req.amountCents, card, message: 'Simulated approval' }
+      cents === 1
+        ? { status: 'DECLINED', message: 'Simulated decline' }
+        : cents === 2
+          ? { status: 'CANCELLED', message: 'Simulated customer cancel' }
+          : cents === 4
+            ? { status: 'PENDING' }
+            : {
+                status: 'APPROVED',
+                providerTxnId: id,
+                amountCents: req.amountCents,
+                card,
+                message: 'Simulated approval'
+              }
     this.txns.set(req.idempotencyKey, txn)
     return { requestRef: req.idempotencyKey, providerTxnId: txn.providerTxnId }
   }
@@ -63,7 +78,8 @@ export class SimulatorAdapter implements TerminalAdapter {
     return this.txns.get(ref.idempotencyKey) ?? { status: 'NOT_FOUND' }
   }
   async cancelCharge(ref: { idempotencyKey: string }): Promise<void> {
-    if (this.txns.get(ref.idempotencyKey)?.status === 'PENDING') this.txns.set(ref.idempotencyKey, { status: 'CANCELLED', message: 'Cancelled' })
+    if (this.txns.get(ref.idempotencyKey)?.status === 'PENDING')
+      this.txns.set(ref.idempotencyKey, { status: 'CANCELLED', message: 'Cancelled' })
   }
   async voidCharge(req: { idempotencyKey: string; providerTxnId: string }): Promise<ProviderTxn> {
     return { status: 'APPROVED', providerTxnId: req.providerTxnId }

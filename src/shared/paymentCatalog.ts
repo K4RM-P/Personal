@@ -25,7 +25,8 @@ export interface ConfigField {
   required?: boolean
 }
 
-export type PairingKind = 'none' | 'registration-code' | 'device-code' | 'api-mode' | 'oauth-device' | 'credentials'
+export type PairingKind =
+  'none' | 'registration-code' | 'device-code' | 'api-mode' | 'oauth-device' | 'credentials'
 
 export interface ProviderInfo {
   id: TerminalProviderId
@@ -64,7 +65,14 @@ export const PROVIDER_CATALOG: ProviderInfo[] = [
     integration: 'Server-driven Stripe API (card_present + interac_present, CAD)',
     pairing: 'registration-code',
     fields: [
-      { key: 'apiKey', label: 'Restricted API key', secret: true, required: true, placeholder: 'rk_live_...', help: 'Restricted key with Terminal and PaymentIntents write access only.' }
+      {
+        key: 'apiKey',
+        label: 'Restricted API key',
+        secret: true,
+        required: true,
+        placeholder: 'rk_live_...',
+        help: 'Restricted key with Terminal and PaymentIntents write access only.'
+      }
     ]
   },
   {
@@ -87,8 +95,19 @@ export const PROVIDER_CATALOG: ProviderInfo[] = [
     integration: 'Payment Hardware API ("API mode")',
     pairing: 'api-mode',
     fields: [
-      { key: 'apiToken', label: 'Helcim API token', secret: true, required: true, help: 'Needs Processing (Transaction), Transaction Processing admin for refunds, General and Settings read.' },
-      { key: 'deviceCode', label: 'Terminal code (4 characters)', required: true, placeholder: 'DY6L' }
+      {
+        key: 'apiToken',
+        label: 'Helcim API token',
+        secret: true,
+        required: true,
+        help: 'Needs Processing (Transaction), Transaction Processing admin for refunds, General and Settings read.'
+      },
+      {
+        key: 'deviceCode',
+        label: 'Terminal code (4 characters)',
+        required: true,
+        placeholder: 'DY6L'
+      }
     ]
   },
   {
@@ -101,7 +120,12 @@ export const PROVIDER_CATALOG: ProviderInfo[] = [
     pairing: 'oauth-device',
     oauth: 'clover',
     fields: [
-      { key: 'deviceSerial', label: 'Device serial number', required: true, help: 'Clover Setup app > Devices.' },
+      {
+        key: 'deviceSerial',
+        label: 'Device serial number',
+        required: true,
+        help: 'Clover Setup app > Devices.'
+      },
       { key: 'connection', label: 'Connection (cloud or local)', placeholder: 'cloud' },
       { key: 'localHost', label: 'Local device IP (local only)', placeholder: '192.168.1.50' }
     ]
@@ -117,7 +141,12 @@ export const PROVIDER_CATALOG: ProviderInfo[] = [
     fields: [
       { key: 'storeId', label: 'Store ID', required: true },
       { key: 'apiToken', label: 'API token', secret: true, required: true },
-      { key: 'istConfigCode', label: 'Integration config code', required: true, help: 'Provided by Moneris.' },
+      {
+        key: 'istConfigCode',
+        label: 'Integration config code',
+        required: true,
+        help: 'Provided by Moneris.'
+      },
       { key: 'terminalId', label: 'Terminal ID (ECR number)', required: true }
     ]
   },
@@ -153,7 +182,10 @@ export const PROVIDER_CATALOG: ProviderInfo[] = [
     label: 'Chase Canada (Scotiabank merchants)',
     phase: 2,
     status: 'waiting-on-spec',
-    hardware: ['Ingenico Desk/Move (semi-integrated TSI app)', 'Chase Payment Terminal Application (WebSocket API)'],
+    hardware: [
+      'Ingenico Desk/Move (semi-integrated TSI app)',
+      'Chase Payment Terminal Application (WebSocket API)'
+    ],
     integration: 'Semi-integrated TSI app or Payment Terminal Application',
     pairing: 'none',
     comingSoon: true,

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 import type { PrismaClient } from '@prisma/client'
 import type { AttemptKind, CardKind, TxnState } from './types'
 
@@ -41,11 +42,7 @@ export type NewAttempt = Pick<
   Partial<
     Pick<
       AttemptRecord,
-      | 'terminalId'
-      | 'surchargeCents'
-      | 'expectedCardType'
-      | 'parentAttemptId'
-      | 'cardPresent'
+      'terminalId' | 'surchargeCents' | 'expectedCardType' | 'parentAttemptId' | 'cardPresent'
     >
   >
 
@@ -139,7 +136,9 @@ export class InMemoryAttemptStore implements AttemptStore {
       .map((r) => ({ ...r }))
   }
   async listChildren(parentId: number): Promise<AttemptRecord[]> {
-    return [...this.rows.values()].filter((r) => r.parentAttemptId === parentId).map((r) => ({ ...r }))
+    return [...this.rows.values()]
+      .filter((r) => r.parentAttemptId === parentId)
+      .map((r) => ({ ...r }))
   }
   async events(attemptId: number): Promise<AttemptEvent[]> {
     return this.evs.filter((e) => e.attemptId === attemptId)
@@ -183,7 +182,7 @@ export class PrismaAttemptStore implements AttemptStore {
     })
     return this.toRec(r)
   }
-  async update(id: number, patch: AttemptPatch, _now: Date): Promise<AttemptRecord> {
+  async update(id: number, patch: AttemptPatch): Promise<AttemptRecord> {
     const r = await this.db.paymentAttempt.update({ where: { id }, data: patch as any })
     return this.toRec(r)
   }
@@ -211,7 +210,10 @@ export class PrismaAttemptStore implements AttemptStore {
     return rows.map((r) => this.toRec(r))
   }
   async events(attemptId: number): Promise<AttemptEvent[]> {
-    const rows = await this.db.paymentAttemptEvent.findMany({ where: { attemptId }, orderBy: { id: 'asc' } })
+    const rows = await this.db.paymentAttemptEvent.findMany({
+      where: { attemptId },
+      orderBy: { id: 'asc' }
+    })
     return rows.map((r) => ({
       attemptId: r.attemptId,
       fromState: r.fromState as TxnState | null,

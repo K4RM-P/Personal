@@ -8,7 +8,12 @@ import { SquareAdapter } from './adapters/square'
 import { HelcimAdapter } from './adapters/helcim'
 import { CloverAdapter } from './adapters/clover'
 import { MonerisGoAdapter } from './adapters/monerisGo'
-import { ChasePlaceholder, GlobalPaymentsPlaceholder, MonerisCoreAdapter, TdPlaceholder } from './adapters/placeholder'
+import {
+  ChasePlaceholder,
+  GlobalPaymentsPlaceholder,
+  MonerisCoreAdapter,
+  TdPlaceholder
+} from './adapters/placeholder'
 import { SimulatorAdapter } from './adapters/simulator'
 
 /**
@@ -30,7 +35,10 @@ export function isSimulatorAllowed(opts: { isPackaged?: boolean; nodeEnv?: strin
 }
 
 /** Factory for terminal adapters. Checkout and refunds only ever see TerminalAdapter + capabilities(). */
-export function createTerminalAdapter(id: string, opts: { simulatorAllowed?: boolean } = {}): TerminalAdapter {
+export function createTerminalAdapter(
+  id: string,
+  opts: { simulatorAllowed?: boolean } = {}
+): TerminalAdapter {
   switch (id) {
     case 'stripe':
       return new StripeAdapter()
@@ -51,7 +59,8 @@ export function createTerminalAdapter(id: string, opts: { simulatorAllowed?: boo
     case 'td':
       return new TdPlaceholder()
     case 'simulator':
-      if (!(opts.simulatorAllowed ?? isSimulatorAllowed())) throw new Error('The simulator is not available in this build.')
+      if (!(opts.simulatorAllowed ?? isSimulatorAllowed()))
+        throw new Error('The simulator is not available in this build.')
       return new SimulatorAdapter()
     default:
       throw new Error(`Unknown terminal provider: ${id}`)
@@ -69,7 +78,9 @@ export function createPaymentProvider(name: PaymentProviderName): PaymentProvide
     case 'mock':
       return new MockAdapter()
     default:
-      throw new Error(`"${name}" is a terminal-driven provider. Use the terminal payment service, not the legacy provider.`)
+      throw new Error(
+        `"${name}" is a terminal-driven provider. Use the terminal payment service, not the legacy provider.`
+      )
   }
 }
 

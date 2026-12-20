@@ -25,13 +25,7 @@ export interface StatusEvent {
   cardPresentPrompt?: boolean
 }
 
-export type OutcomeStatus =
-  | 'APPROVED'
-  | 'DECLINED'
-  | 'CANCELLED'
-  | 'UNKNOWN'
-  | 'ERROR'
-  | 'BLOCKED'
+export type OutcomeStatus = 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'UNKNOWN' | 'ERROR' | 'BLOCKED'
 
 export interface SurchargeAdjustment {
   action: 'VOIDED_AND_RERUN' | 'SURCHARGE_REFUNDED' | 'SURCHARGE_REFUND_PENDING'
@@ -95,14 +89,29 @@ export class PaymentEngine {
     surchargeCents?: number
     expectedCardType?: 'CREDIT' | 'DEBIT'
   }): Promise<Outcome> {
+    // Synchronous guard BEFORE any await: two submits of the same key in the same tick share one run.
+    const running = this.inflight.get(input.idempotencyKey)
+    if (running) return running
+    const p = this.chargeOnce(input).finally(() => this.inflight.delete(input.idempotencyKey))
+    this.inflight.set(input.idempotencyKey, p)
+    return p
+  }
+
+  private async chargeOnce(input: {
+    idempotencyKey: string
+    orderRef: string
+    amountCents: number
+    surchargeCents?: number
+    expectedCardType?: 'CREDIT' | 'DEBIT'
+  }): Promise<Outcome> {
     if (!isValidIdempotencyKey(input.idempotencyKey))
       return this.err('Invalid payment key (25 to 36 letters, numbers, - or _).')
     if (!Number.isInteger(input.amountCents) || input.amountCents <= 0)
       return this.err('Amount must be a positive whole number of cents.')
 
-    // Duplicate submit with the same key: never a second request.
+    // Duplicate submit with the same key (e.g. after a completed attempt): never a second request.
     const existing = await this.d.store.findByKey(input.idempotencyKey)
-    if (existing) return this.continueExisting(existing)
+    if (existing) return this.continueExistingNoInflight(existing)
 
     const unresolved = await this.unresolved()
     if (unresolved.length > 0) {
@@ -128,7 +137,12 @@ export class PaymentEngine {
       },
       this.now()
     )
-    return this.track(rec.idempotencyKey, () => this.driveCharge(rec))
+    return this.driveCharge(rec)
+  }
+
+  private async continueExistingNoInflight(rec: AttemptRecord): Promise<Outcome> {
+    if (rec.state === 'PENDING' || rec.state === 'UNKNOWN') return this.resolveUnknown(rec.id)
+    return this.outcomeFor(rec)
   }
 
   private track(key: string, fn: () => Promise<Outcome>): Promise<Outcome> {
@@ -148,10 +162,18 @@ export class PaymentEngine {
     const a = this.d.adapter()
     return this.drive(rec, {
       start: () =>
-        a.startCharge({ idempotencyKey: rec.idempotencyKey, amountCents: rec.amountCents, reference: rec.idempotencyKey }),
+        a.startCharge({
+          idempotencyKey: rec.idempotencyKey,
+          amountCents: rec.amountCents,
+          reference: rec.idempotencyKey
+        }),
       get: (r) => a.getCharge(this.refOf(r)),
       cancel: a.capabilities().supportsCancel
-        ? (r) => a.cancelCharge({ idempotencyKey: r.idempotencyKey, requestRef: r.requestRef ?? undefined })
+        ? (r) =>
+            a.cancelCharge({
+              idempotencyKey: r.idempotencyKey,
+              requestRef: r.requestRef ?? undefined
+            })
         : undefined,
       sendingMsg: 'Sending to the terminal...',
       waitingMsg: 'Waiting for the customer on the terminal'
@@ -176,14 +198,17 @@ export class PaymentEngine {
       start = await ops.start()
     } catch (e) {
       if (e instanceof AmbiguousOutcomeError) {
-        if (e.requestRef) rec = await this.d.store.update(rec.id, { requestRef: e.requestRef }, this.now())
+        if (e.requestRef)
+          rec = await this.d.store.update(rec.id, { requestRef: e.requestRef }, this.now())
         rec = await this.transition(rec, 'UNKNOWN', e.message)
         this.emit(rec, 'checking', 'Checking with the terminal...')
         // Try to settle it right away by asking the provider.
         return this.resolveWith(rec, ops.get)
       }
       if (e instanceof RequestRejectedError) {
-        rec = await this.transition(rec, 'CANCELLED', `Not charged: ${e.message}`, { failureReason: e.message })
+        rec = await this.transition(rec, 'CANCELLED', `Not charged: ${e.message}`, {
+          failureReason: e.message
+        })
         return this.finish(rec, 'ERROR', `Not charged. ${e.message}`)
       }
       rec = await this.transition(rec, 'UNKNOWN', `Unexpected error: ${(e as Error).message}`)
@@ -195,7 +220,11 @@ export class PaymentEngine {
       { requestRef: start.requestRef, providerTxnId: start.providerTxnId ?? rec.providerTxnId },
       this.now()
     )
-    if (start.immediate && start.immediate.status !== 'PENDING' && start.immediate.status !== 'NOT_FOUND') {
+    if (
+      start.immediate &&
+      start.immediate.status !== 'PENDING' &&
+      start.immediate.status !== 'NOT_FOUND'
+    ) {
       return this.applyTxn(rec, start.immediate)
     }
     this.emit(rec, 'waiting', ops.waitingMsg)
@@ -204,7 +233,11 @@ export class PaymentEngine {
 
   private async waitForFinal(
     rec: AttemptRecord,
-    ops: { get: (r: AttemptRecord) => Promise<ProviderTxn>; cancel?: (r: AttemptRecord) => Promise<void>; waitingMsg: string }
+    ops: {
+      get: (r: AttemptRecord) => Promise<ProviderTxn>
+      cancel?: (r: AttemptRecord) => Promise<void>
+      waitingMsg: string
+    }
   ): Promise<Outcome> {
     const caps = this.d.adapter().capabilities()
     const started = this.now().getTime()
@@ -217,12 +250,19 @@ export class PaymentEngine {
       try {
         txn = await ops.get(rec)
       } catch (e) {
-        this.d.log?.('poll error (transient)', { key: rec.idempotencyKey, error: (e as Error).message })
+        this.d.log?.('poll error (transient)', {
+          key: rec.idempotencyKey,
+          error: (e as Error).message
+        })
         continue
       }
       if (txn.status === 'PENDING' || txn.status === 'NOT_FOUND') {
         const fresh = (await this.d.store.get(rec.id)) ?? rec
-        this.emit(fresh, fresh.cancelRequested ? 'cancelling' : 'waiting', fresh.cancelRequested ? 'Cancelling...' : ops.waitingMsg)
+        this.emit(
+          fresh,
+          fresh.cancelRequested ? 'cancelling' : 'waiting',
+          fresh.cancelRequested ? 'Cancelling...' : ops.waitingMsg
+        )
         continue
       }
       return this.applyTxn((await this.d.store.get(rec.id)) ?? rec, txn)
@@ -231,7 +271,10 @@ export class PaymentEngine {
 
   private async onHardTimeout(
     rec: AttemptRecord,
-    ops: { get: (r: AttemptRecord) => Promise<ProviderTxn>; cancel?: (r: AttemptRecord) => Promise<void> }
+    ops: {
+      get: (r: AttemptRecord) => Promise<ProviderTxn>
+      cancel?: (r: AttemptRecord) => Promise<void>
+    }
   ): Promise<Outcome> {
     this.emit(rec, 'checking', 'No answer from the terminal. Checking with the provider...')
     if (ops.cancel) {
@@ -243,7 +286,7 @@ export class PaymentEngine {
       }
     }
     const until = this.now().getTime() + this.cancelGraceMs
-    let delay = this.backoff.initialMs
+    const delay = this.backoff.initialMs
     while (this.now().getTime() < until) {
       await this.sleep(delay)
       try {
@@ -272,12 +315,28 @@ export class PaymentEngine {
       return this.afterApprovedOther(rec)
     }
     if (txn.status === 'DECLINED') {
-      rec = await this.transition(rec, 'DECLINED', txn.message ?? 'Declined', { ...patch, failureReason: txn.message ?? 'Declined' }, raw)
+      rec = await this.transition(
+        rec,
+        'DECLINED',
+        txn.message ?? 'Declined',
+        { ...patch, failureReason: txn.message ?? 'Declined' },
+        raw
+      )
       return this.finish(rec, 'DECLINED', txn.message ?? 'Declined')
     }
     if (txn.status === 'CANCELLED') {
-      rec = await this.transition(rec, 'CANCELLED', txn.message ?? 'Cancelled', { ...patch, failureReason: txn.message ?? 'Cancelled' }, raw)
-      return this.finish(rec, 'CANCELLED', txn.message ?? 'Cancelled. The customer was not charged.')
+      rec = await this.transition(
+        rec,
+        'CANCELLED',
+        txn.message ?? 'Cancelled',
+        { ...patch, failureReason: txn.message ?? 'Cancelled' },
+        raw
+      )
+      return this.finish(
+        rec,
+        'CANCELLED',
+        txn.message ?? 'Cancelled. The customer was not charged.'
+      )
     }
     throw new Error(`applyTxn called with non-final status ${txn.status}`)
   }
@@ -303,7 +362,12 @@ export class PaymentEngine {
         const refunded = parent.refundedCents + rec.amountCents
         const full = refunded >= parent.amountCents
         await this.d.store.update(parent.id, { refundedCents: refunded }, this.now())
-        if (full && parent.state === 'APPROVED') await this.transition({ ...parent, refundedCents: refunded }, 'REFUNDED', 'Fully refunded')
+        if (full && parent.state === 'APPROVED')
+          await this.transition(
+            { ...parent, refundedCents: refunded },
+            'REFUNDED',
+            'Fully refunded'
+          )
       }
     }
     if (rec.kind === 'VOID' && rec.parentAttemptId) {
@@ -320,7 +384,8 @@ export class PaymentEngine {
       rec.surchargeCents > 0 &&
       rec.expectedCardType === 'CREDIT' &&
       (rec.cardKind === 'DEBIT' || rec.cardKind === 'INTERAC')
-    if (!mismatch) return this.finish(rec, 'APPROVED', 'Approved', { effectiveAmountCents: rec.amountCents })
+    if (!mismatch)
+      return this.finish(rec, 'APPROVED', 'Approved', { effectiveAmountCents: rec.amountCents })
 
     const surcharge = rec.surchargeCents
     const base = rec.amountCents - surcharge
@@ -347,7 +412,11 @@ export class PaymentEngine {
           originalAttemptId: rec.id,
           message: `The card was debit/Interac, so the ${money(surcharge)} surcharge was removed. The first charge was voided and the customer was charged ${money(base)}.`
         }
-        return { ...rerun, surcharge: adj, effectiveAmountCents: rerun.status === 'APPROVED' ? base : undefined }
+        return {
+          ...rerun,
+          surcharge: adj,
+          effectiveAmountCents: rerun.status === 'APPROVED' ? base : undefined
+        }
       }
       // Void failed: fall through and refund the surcharge portion instead.
     }
@@ -374,7 +443,11 @@ export class PaymentEngine {
         }
       }
     }
-    const marked = await this.d.store.update(rec.id, { failureReason: `${SURCHARGE_OUTSTANDING_PREFIX}${surcharge}` }, this.now())
+    const marked = await this.d.store.update(
+      rec.id,
+      { failureReason: `${SURCHARGE_OUTSTANDING_PREFIX}${surcharge}` },
+      this.now()
+    )
     return {
       status: 'APPROVED',
       attempt: marked,
@@ -396,17 +469,25 @@ export class PaymentEngine {
   async cancel(idempotencyKey: string): Promise<{ ok: boolean; message: string }> {
     const rec = await this.d.store.findByKey(idempotencyKey)
     if (!rec) return { ok: false, message: 'No such payment.' }
-    if (rec.state !== 'PENDING' && rec.state !== 'UNKNOWN') return { ok: false, message: 'This payment is already finished.' }
+    if (rec.state !== 'PENDING' && rec.state !== 'UNKNOWN')
+      return { ok: false, message: 'This payment is already finished.' }
     const a = this.d.adapter()
     if (!a.capabilities().supportsCancel)
-      return { ok: false, message: 'This terminal cannot be cancelled from the POS. Cancel on the terminal itself.' }
+      return {
+        ok: false,
+        message: 'This terminal cannot be cancelled from the POS. Cancel on the terminal itself.'
+      }
     await this.d.store.update(rec.id, { cancelRequested: true }, this.now())
     this.emit({ ...rec, cancelRequested: true }, 'cancelling', 'Cancelling...')
     try {
-      if (rec.kind === 'REFUND' && a.cancelRefund) await a.cancelRefund({ idempotencyKey, requestRef: rec.requestRef ?? undefined })
+      if (rec.kind === 'REFUND' && a.cancelRefund)
+        await a.cancelRefund({ idempotencyKey, requestRef: rec.requestRef ?? undefined })
       else await a.cancelCharge({ idempotencyKey, requestRef: rec.requestRef ?? undefined })
     } catch (e) {
-      return { ok: false, message: `Cancel request failed: ${(e as Error).message}. Check the terminal.` }
+      return {
+        ok: false,
+        message: `Cancel request failed: ${(e as Error).message}. Check the terminal.`
+      }
     }
     // If the poll loop is running it will see the provider's final state. If not (after a restart), settle it now.
     if (!this.inflight.has(idempotencyKey)) await this.resolveUnknown(rec.id)
@@ -425,7 +506,12 @@ export class PaymentEngine {
     const out: Outcome[] = []
     for (const r of rows) {
       let rec = r
-      if (rec.state === 'PENDING') rec = await this.transition(rec, 'UNKNOWN', 'App restarted while this payment was in progress')
+      if (rec.state === 'PENDING')
+        rec = await this.transition(
+          rec,
+          'UNKNOWN',
+          'App restarted while this payment was in progress'
+        )
       out.push(await this.resolveUnknown(rec.id))
     }
     return out
@@ -445,7 +531,11 @@ export class PaymentEngine {
         : rec.kind === 'REFUND'
           ? (r: AttemptRecord): Promise<ProviderTxn> => a.getRefund(this.refOf(r))
           : (r: AttemptRecord): Promise<ProviderTxn> =>
-              a.voidCharge({ idempotencyKey: r.idempotencyKey, providerTxnId: this.parentTxnId(r), reference: r.idempotencyKey })
+              a.voidCharge({
+                idempotencyKey: r.idempotencyKey,
+                providerTxnId: this.parentTxnId(r),
+                reference: r.idempotencyKey
+              })
     return this.resolveWith(rec, get)
   }
 
@@ -453,21 +543,34 @@ export class PaymentEngine {
     return r.providerTxnId ?? ''
   }
 
-  private async resolveWith(rec: AttemptRecord, get: (r: AttemptRecord) => Promise<ProviderTxn>): Promise<Outcome> {
+  private async resolveWith(
+    rec: AttemptRecord,
+    get: (r: AttemptRecord) => Promise<ProviderTxn>
+  ): Promise<Outcome> {
     const caps = this.d.adapter().capabilities()
     let txn: ProviderTxn
     try {
       txn = await get(rec)
     } catch (e) {
-      return this.finish(rec, 'UNKNOWN', `Still unknown, check the terminal or call support. (${(e as Error).message})`)
+      return this.finish(
+        rec,
+        'UNKNOWN',
+        `Still unknown, check the terminal or call support. (${(e as Error).message})`
+      )
     }
-    if (txn.status === 'APPROVED' || txn.status === 'DECLINED' || txn.status === 'CANCELLED') return this.applyTxn(rec, txn)
+    if (txn.status === 'APPROVED' || txn.status === 'DECLINED' || txn.status === 'CANCELLED')
+      return this.applyTxn(rec, txn)
     if (txn.status === 'NOT_FOUND') {
       const age = this.now().getTime() - rec.createdAt.getTime()
       if (caps.notFoundIsDefinitive && age >= this.notFoundGraceMs) {
-        rec = await this.transition(rec, 'CANCELLED', 'Provider has no record of this request: not charged', {
-          failureReason: 'Provider has no record: not charged'
-        })
+        rec = await this.transition(
+          rec,
+          'CANCELLED',
+          'Provider has no record of this request: not charged',
+          {
+            failureReason: 'Provider has no record: not charged'
+          }
+        )
         return this.finish(rec, 'CANCELLED', 'Not charged.')
       }
       return this.finish(rec, 'UNKNOWN', 'Still unknown, check the terminal or call support.')
@@ -479,23 +582,41 @@ export class PaymentEngine {
    * Manager override for providers that cannot answer definitively (e.g. Helcim, which has no
    * cancel or status-by-id for terminal requests). Requires a note, is logged, and only applies to UNKNOWN.
    */
-  async manualResolve(attemptId: number, decision: 'NOT_CHARGED' | 'CHARGED', note: string, byUser: string): Promise<Outcome> {
+  async manualResolve(
+    attemptId: number,
+    decision: 'NOT_CHARGED' | 'CHARGED',
+    note: string,
+    byUser: string
+  ): Promise<Outcome> {
     const rec = await this.d.store.get(attemptId)
-    if (!rec || rec.state !== 'UNKNOWN') return this.err('Only a payment with an unknown result can be resolved manually.')
-    if (!note.trim()) return this.err('A note is required (for example, "checked the terminal receipt and the dashboard").')
+    if (!rec || rec.state !== 'UNKNOWN')
+      return this.err('Only a payment with an unknown result can be resolved manually.')
+    if (!note.trim())
+      return this.err(
+        'A note is required (for example, "checked the terminal receipt and the dashboard").'
+      )
     const text = `Manual resolution by ${byUser}: ${decision}. ${note.trim()}`
     this.d.log?.('payment manually resolved', { attemptId, decision, byUser })
     const patch: AttemptPatch = { manualResolutionNote: text }
-    const next = decision === 'NOT_CHARGED' ? await this.transition(rec, 'CANCELLED', text, patch) : await this.transition(rec, 'APPROVED', text, patch)
+    const next =
+      decision === 'NOT_CHARGED'
+        ? await this.transition(rec, 'CANCELLED', text, patch)
+        : await this.transition(rec, 'APPROVED', text, patch)
     return this.finish(next, next.state === 'APPROVED' ? 'APPROVED' : 'CANCELLED', text)
   }
 
   // ------------------------------------------------------------------ void / refund
 
-  async voidAttempt(parent: AttemptRecord, idempotencyKey: string, reason: string): Promise<Outcome> {
+  async voidAttempt(
+    parent: AttemptRecord,
+    idempotencyKey: string,
+    reason: string
+  ): Promise<Outcome> {
     const a = this.d.adapter()
-    if (!a.capabilities().supportsVoid) return this.err('This terminal does not support void. Refund instead.')
-    if (parent.state !== 'APPROVED' || !parent.providerTxnId) return this.err('Only an approved payment can be voided.')
+    if (!a.capabilities().supportsVoid)
+      return this.err('This terminal does not support void. Refund instead.')
+    if (parent.state !== 'APPROVED' || !parent.providerTxnId)
+      return this.err('Only an approved payment can be voided.')
     const existing = await this.d.store.findByKey(idempotencyKey)
     if (existing) return this.continueExisting(existing)
     const rec = await this.d.store.insert(
@@ -515,23 +636,39 @@ export class PaymentEngine {
     this.d.log?.('void', { parent: parent.id, reason })
     this.emit(rec, 'sending', 'Voiding...')
     try {
-      const txn = await a.voidCharge({ idempotencyKey, providerTxnId: parent.providerTxnId, reference: idempotencyKey })
-      if (txn.status === 'APPROVED') return this.applyTxn({ ...rec, providerTxnId: parent.providerTxnId }, txn)
-      const r2 = await this.transition(rec, txn.status === 'DECLINED' ? 'DECLINED' : 'CANCELLED', txn.message ?? 'Void not accepted', {
-        failureReason: txn.message ?? 'Void not accepted'
+      const txn = await a.voidCharge({
+        idempotencyKey,
+        providerTxnId: parent.providerTxnId,
+        reference: idempotencyKey
       })
+      if (txn.status === 'APPROVED')
+        return this.applyTxn({ ...rec, providerTxnId: parent.providerTxnId }, txn)
+      const r2 = await this.transition(
+        rec,
+        txn.status === 'DECLINED' ? 'DECLINED' : 'CANCELLED',
+        txn.message ?? 'Void not accepted',
+        {
+          failureReason: txn.message ?? 'Void not accepted'
+        }
+      )
       return this.finish(r2, 'DECLINED', txn.message ?? 'The void was not accepted.')
     } catch (e) {
       if (e instanceof AmbiguousOutcomeError) {
         const r2 = await this.transition(rec, 'UNKNOWN', e.message)
         return this.finish(r2, 'UNKNOWN', 'Still unknown, check the terminal or call support.')
       }
-      const r2 = await this.transition(rec, 'DECLINED', (e as Error).message, { failureReason: (e as Error).message })
+      const r2 = await this.transition(rec, 'DECLINED', (e as Error).message, {
+        failureReason: (e as Error).message
+      })
       return this.finish(r2, 'ERROR', (e as Error).message)
     }
   }
 
-  async void(input: { parentAttemptId: number; idempotencyKey: string; reason?: string }): Promise<Outcome> {
+  async void(input: {
+    parentAttemptId: number
+    idempotencyKey: string
+    reason?: string
+  }): Promise<Outcome> {
     const parent = await this.d.store.get(input.parentAttemptId)
     if (!parent) return this.err('No such payment.')
     return this.voidAttempt(parent, input.idempotencyKey, input.reason ?? 'Voided by cashier')
@@ -549,11 +686,18 @@ export class PaymentEngine {
     if (existing) return this.continueExisting(existing)
     const parent = await this.d.store.get(input.parentAttemptId)
     if (!parent || parent.kind !== 'CHARGE') return this.err('No card payment found to refund.')
-    if (parent.state !== 'APPROVED' || !parent.providerTxnId) return this.err('Only an approved payment can be refunded.')
-    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) return this.err('Refund amount must be a positive whole number of cents.')
+    if (parent.state !== 'APPROVED' || !parent.providerTxnId)
+      return this.err('Only an approved payment can be refunded.')
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0)
+      return this.err('Refund amount must be a positive whole number of cents.')
     const remaining = parent.amountCents - parent.refundedCents
-    if (input.amountCents > remaining) return this.err(`Refund exceeds the remaining ${money(remaining)}.`)
-    if (input.amountCents < parent.amountCents && !caps.supportsPartialRefund && input.amountCents !== remaining)
+    if (input.amountCents > remaining)
+      return this.err(`Refund exceeds the remaining ${money(remaining)}.`)
+    if (
+      input.amountCents < parent.amountCents &&
+      !caps.supportsPartialRefund &&
+      input.amountCents !== remaining
+    )
       return this.err('This terminal only supports full refunds.')
     const cardPresent = caps.cardPresentOnlyInteracRefund && parent.cardKind !== 'CREDIT'
 
@@ -584,16 +728,31 @@ export class PaymentEngine {
             reason: input.reason
           }),
         get: (r) => a.getRefund(this.refOf(r)),
-        cancel: a.cancelRefund ? (r) => a.cancelRefund!({ idempotencyKey: r.idempotencyKey, requestRef: r.requestRef ?? undefined }) : undefined,
-        sendingMsg: cardPresent ? 'Ask the customer to tap or insert their card on the terminal.' : 'Sending refund...',
-        waitingMsg: cardPresent ? 'Ask the customer to tap or insert their card on the terminal.' : 'Refund in progress'
+        cancel: a.cancelRefund
+          ? (r) =>
+              a.cancelRefund!({
+                idempotencyKey: r.idempotencyKey,
+                requestRef: r.requestRef ?? undefined
+              })
+          : undefined,
+        sendingMsg: cardPresent
+          ? 'Ask the customer to tap or insert their card on the terminal.'
+          : 'Sending refund...',
+        waitingMsg: cardPresent
+          ? 'Ask the customer to tap or insert their card on the terminal.'
+          : 'Refund in progress'
       })
     )
   }
 
   // ------------------------------------------------------------------ helpers
 
-  private refOf(r: AttemptRecord): { idempotencyKey: string; reference: string; requestRef?: string; amountCents: number } {
+  private refOf(r: AttemptRecord): {
+    idempotencyKey: string
+    reference: string
+    requestRef?: string
+    amountCents: number
+  } {
     return {
       idempotencyKey: r.idempotencyKey,
       reference: r.idempotencyKey,
@@ -617,28 +776,53 @@ export class PaymentEngine {
       { ...patch, state: to, completedAt: to === 'UNKNOWN' || to === 'PENDING' ? null : at },
       at
     )
-    await this.d.store.addEvent({ attemptId: rec.id, fromState: rec.state, toState: to, note, rawJson, at })
+    await this.d.store.addEvent({
+      attemptId: rec.id,
+      fromState: rec.state,
+      toState: to,
+      note,
+      rawJson,
+      at
+    })
     return next
   }
 
   private outcomeFor(rec: AttemptRecord): Outcome {
     switch (rec.state) {
       case 'APPROVED':
-        return { status: 'APPROVED', attempt: rec, message: 'Approved', effectiveAmountCents: rec.amountCents }
+        return {
+          status: 'APPROVED',
+          attempt: rec,
+          message: 'Approved',
+          effectiveAmountCents: rec.amountCents
+        }
       case 'DECLINED':
         return { status: 'DECLINED', attempt: rec, message: rec.failureReason ?? 'Declined' }
       case 'CANCELLED':
-        return { status: 'CANCELLED', attempt: rec, message: rec.failureReason ?? 'Cancelled. Not charged.' }
+        return {
+          status: 'CANCELLED',
+          attempt: rec,
+          message: rec.failureReason ?? 'Cancelled. Not charged.'
+        }
       case 'VOIDED':
         return { status: 'APPROVED', attempt: rec, message: 'Voided' }
       case 'REFUNDED':
         return { status: 'APPROVED', attempt: rec, message: 'Refunded' }
       default:
-        return { status: 'UNKNOWN', attempt: rec, message: 'Still unknown, check the terminal or call support.' }
+        return {
+          status: 'UNKNOWN',
+          attempt: rec,
+          message: 'Still unknown, check the terminal or call support.'
+        }
     }
   }
 
-  private finish(rec: AttemptRecord, status: OutcomeStatus, message: string, extra: Partial<Outcome> = {}): Outcome {
+  private finish(
+    rec: AttemptRecord,
+    status: OutcomeStatus,
+    message: string,
+    extra: Partial<Outcome> = {}
+  ): Outcome {
     this.emit(rec, 'done', message)
     return { status, attempt: rec, message, ...extra }
   }

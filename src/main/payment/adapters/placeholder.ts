@@ -3,12 +3,9 @@ import {
   NotImplementedYetError,
   type AdapterConfig,
   type Capabilities,
-  type ChargeRequest,
-  type PairInput,
   type PairResult,
   type ProviderId,
   type ProviderTxn,
-  type RefundRequest,
   type StartResult,
   type TerminalAdapter,
   type TerminalStatus
@@ -39,14 +36,16 @@ export abstract class PlaceholderAdapter implements TerminalAdapter {
       hardware: this.hardware
     }
   }
-  configure(_cfg: AdapterConfig): void {}
-  async pair(_input: PairInput): Promise<PairResult> {
+  configure(cfg: AdapterConfig): void {
+    void cfg // placeholder: nothing to configure
+  }
+  async pair(): Promise<PairResult> {
     return { ok: false, message: `${this.name}: Coming soon, contact Vantis.` }
   }
   async testConnection(): Promise<TerminalStatus> {
     return { connected: false, message: 'Coming soon, contact Vantis.' }
   }
-  async startCharge(_r: ChargeRequest): Promise<StartResult> {
+  async startCharge(): Promise<StartResult> {
     throw new NotImplementedYetError(this.name)
   }
   async getCharge(): Promise<ProviderTxn> {
@@ -58,7 +57,7 @@ export abstract class PlaceholderAdapter implements TerminalAdapter {
   async voidCharge(): Promise<ProviderTxn> {
     throw new NotImplementedYetError(this.name)
   }
-  async startRefund(_r: RefundRequest): Promise<StartResult> {
+  async startRefund(): Promise<StartResult> {
     throw new NotImplementedYetError(this.name)
   }
   async getRefund(): Promise<ProviderTxn> {
@@ -100,7 +99,10 @@ export class MonerisCoreAdapter extends PlaceholderAdapter {
   }
   async testConnection(): Promise<TerminalStatus> {
     if (!this.ip || !Number.isInteger(this.port) || this.port <= 0 || this.port > 65535)
-      return { connected: false, message: 'Coming soon, contact Vantis. (Set the terminal IP and port to test the network.)' }
+      return {
+        connected: false,
+        message: 'Coming soon, contact Vantis. (Set the terminal IP and port to test the network.)'
+      }
     const ok = await this.probe(this.ip, this.port, 5000)
     return {
       connected: false,

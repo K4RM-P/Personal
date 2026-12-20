@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 import { send } from '../core/adapterBase'
 import { nodeHttpClient, type HttpClient, type HttpResponse } from '../core/http'
 import { scrub } from '../core/scrub'
@@ -44,7 +45,8 @@ const VOID_REASON_CASHIER = 'USER_CANCEL' // https://docs.clover.com/dev/docs/ma
 
 /** The ONLY place cents become Clover's amount: integer cents (https://docs.clover.com/dev/reference/pay : amount, 1 to 999999999). */
 export function toCloverAmount(cents: number): number {
-  if (!Number.isInteger(cents) || cents <= 0 || cents > 999_999_999) throw new Error(`Invalid amount in cents: ${cents}`)
+  if (!Number.isInteger(cents) || cents <= 0 || cents > 999_999_999)
+    throw new Error(`Invalid amount in cents: ${cents}`)
   return cents
 }
 
@@ -89,9 +91,20 @@ export class CloverAdapter implements TerminalAdapter {
     }
   }
 
-  private async call(method: 'GET' | 'POST', path: string, json?: unknown, idem?: string, mutating = method === 'POST'): Promise<HttpResponse> {
-    if (!this.token) throw new RequestRejectedError('Clover is not connected. Connect Clover in Settings > Payments.', 'no_token')
-    if (!this.serial) throw new RequestRejectedError('No Clover device serial number set.', 'no_device')
+  private async call(
+    method: 'GET' | 'POST',
+    path: string,
+    json?: unknown,
+    idem?: string,
+    mutating = method === 'POST'
+  ): Promise<HttpResponse> {
+    if (!this.token)
+      throw new RequestRejectedError(
+        'Clover is not connected. Connect Clover in Settings > Payments.',
+        'no_token'
+      )
+    if (!this.serial)
+      throw new RequestRejectedError('No Clover device serial number set.', 'no_device')
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.token}`,
       'X-Clover-Device-Id': this.serial,
@@ -99,7 +112,11 @@ export class CloverAdapter implements TerminalAdapter {
       'User-Agent': USER_AGENT
     }
     if (idem) headers['Idempotency-Key'] = idem
-    const res = await send(this.http, { method, url: `${this.base}${path}`, headers, json, timeoutMs: 140_000, ca: this.ca }, { mutating })
+    const res = await send(
+      this.http,
+      { method, url: `${this.base}${path}`, headers, json, timeoutMs: 140_000, ca: this.ca },
+      { mutating }
+    )
     return res
   }
 
@@ -110,9 +127,15 @@ export class CloverAdapter implements TerminalAdapter {
     if (s === 209) return 'cancelled' // "canceled by user"
     const msg = res.body?.message ?? `Clover error ${s}`
     // 400 invalid, 401 bad token, 415 format, 501 device not available: nothing was started
-    if (s === 400 || s === 401 || s === 415 || s === 501) throw new RequestRejectedError(msg, String(s), false)
+    if (s === 400 || s === 401 || s === 415 || s === 501)
+      throw new RequestRejectedError(msg, String(s), false)
     // 503 device busy: retry later (not charged)
-    if (s === 503 || res.body?.type === 'RESOURCE_CONFLICT') throw new RequestRejectedError('The Clover device is busy with another request.', String(s), true)
+    if (s === 503 || res.body?.type === 'RESOURCE_CONFLICT')
+      throw new RequestRejectedError(
+        'The Clover device is busy with another request.',
+        String(s),
+        true
+      )
     // 500 indeterminate, 504 device did not respond in time: outcome unknown
     if (s === 500 || s === 504) throw new AmbiguousOutcomeError(`Clover returned ${s}: ${msg}`)
     // Timeout cancel example: {"code":"processing_error","message":"The payment request was canceled.","type":"api_error"}
@@ -122,21 +145,43 @@ export class CloverAdapter implements TerminalAdapter {
 
   async pair(input: PairInput): Promise<PairResult> {
     const serial = (input.deviceSerial ?? '').trim()
-    if (!serial) return { ok: false, message: 'Enter the device serial number (Clover Setup app > Devices).' }
-    const settings: Record<string, string> = { deviceSerial: serial, connection: input.connection === 'local' ? 'local' : 'cloud' }
+    if (!serial)
+      return { ok: false, message: 'Enter the device serial number (Clover Setup app > Devices).' }
+    const settings: Record<string, string> = {
+      deviceSerial: serial,
+      connection: input.connection === 'local' ? 'local' : 'cloud'
+    }
     if (input.localHost) settings.localHost = input.localHost
     this.serial = serial
-    this.configure({ environment: input.environment === 'production' ? 'production' : 'sandbox', settings, secrets: { accessToken: this.token, localCa: this.ca ?? '' } })
+    this.configure({
+      environment: input.environment === 'production' ? 'production' : 'sandbox',
+      settings,
+      secrets: { accessToken: this.token, localCa: this.ca ?? '' }
+    })
     const t = await this.testConnection()
-    return { ok: t.connected, message: t.message ?? '', settings: t.connected ? settings : undefined }
+    return {
+      ok: t.connected,
+      message: t.message ?? '',
+      settings: t.connected ? settings : undefined
+    }
   }
 
   async testConnection(): Promise<TerminalStatus> {
     try {
       // VERIFY: HTTP method of /connect/v1/device/ping (docs show only the path and {"connected": true}): handling-communication-issues.md
       const r = await this.call('GET', '/v1/device/ping', undefined, undefined, false)
-      if (r.status !== 200) return { connected: false, message: r.body?.message ?? `Clover returned ${r.status}. Make sure Cloud Pay Display is running on the device.` }
-      return { connected: Boolean(r.body?.connected), label: `Clover ${this.serial}`, message: r.body?.connected ? 'Device is connected' : 'Device not connected' }
+      if (r.status !== 200)
+        return {
+          connected: false,
+          message:
+            r.body?.message ??
+            `Clover returned ${r.status}. Make sure Cloud Pay Display is running on the device.`
+        }
+      return {
+        connected: Boolean(r.body?.connected),
+        label: `Clover ${this.serial}`,
+        message: r.body?.connected ? 'Device is connected' : 'Device not connected'
+      }
     } catch (e) {
       return { connected: false, message: (e as Error).message }
     }
@@ -151,17 +196,32 @@ export class CloverAdapter implements TerminalAdapter {
   }
 
   private txnFromPay(res: HttpResponse): ProviderTxn {
-    if (this.classify(res) === 'cancelled') return { status: 'CANCELLED', message: 'Cancelled on the device. Not charged.', raw: scrub(res.body) }
+    if (this.classify(res) === 'cancelled')
+      return {
+        status: 'CANCELLED',
+        message: 'Cancelled on the device. Not charged.',
+        raw: scrub(res.body)
+      }
     const p = res.body?.payment
     if (!p) throw new AmbiguousOutcomeError('Clover response had no payment')
     const raw = scrub({ id: p.id, result: p.result, amount: p.amount })
     // Result enum: SUCCESS | FAIL | INITIATED | VOIDED | VOIDING | VOID_FAILED | AUTH | AUTH_COMPLETED | DISCOUNT
     if (p.result === 'SUCCESS' || p.result === 'AUTH_COMPLETED') {
       if (res.body?.issues?.duplicate) raw && void 0 // POTENTIAL_DUPLICATE is surfaced to the cashier by the receipt, not auto-voided
-      return { status: 'APPROVED', providerTxnId: p.id, requestRef: p.id, amountCents: p.amount, card: this.cardFrom(p.cardTransaction), message: 'Approved', raw }
+      return {
+        status: 'APPROVED',
+        providerTxnId: p.id,
+        requestRef: p.id,
+        amountCents: p.amount,
+        card: this.cardFrom(p.cardTransaction),
+        message: 'Approved',
+        raw
+      }
     }
-    if (p.result === 'FAIL') return { status: 'DECLINED', providerTxnId: p.id, message: 'Declined', raw }
-    if (p.result === 'VOIDED') return { status: 'CANCELLED', providerTxnId: p.id, message: 'Voided. Not charged.', raw }
+    if (p.result === 'FAIL')
+      return { status: 'DECLINED', providerTxnId: p.id, message: 'Declined', raw }
+    if (p.result === 'VOIDED')
+      return { status: 'CANCELLED', providerTxnId: p.id, message: 'Voided. Not charged.', raw }
     return { status: 'PENDING', providerTxnId: p.id, raw }
   }
 
@@ -187,15 +247,29 @@ export class CloverAdapter implements TerminalAdapter {
   }
 
   async startCharge(req: ChargeRequest): Promise<StartResult> {
-    const res = await this.call('POST', '/v1/payments', this.payBody(req.amountCents, req.reference), req.idempotencyKey)
+    const res = await this.call(
+      'POST',
+      '/v1/payments',
+      this.payBody(req.amountCents, req.reference),
+      req.idempotencyKey
+    )
     const txn = this.txnFromPay(res)
     void this.welcome()
-    return { requestRef: txn.providerTxnId ?? req.reference, providerTxnId: txn.providerTxnId, immediate: txn }
+    return {
+      requestRef: txn.providerTxnId ?? req.reference,
+      providerTxnId: txn.providerTxnId,
+      immediate: txn
+    }
   }
 
   /** Replays the original request with the SAME Idempotency-Key: documented recovery (handling-communication-issues.md). */
   async getCharge(ref: LookupRef): Promise<ProviderTxn> {
-    const res = await this.call('POST', '/v1/payments', this.payBody(ref.amountCents, ref.reference), ref.idempotencyKey)
+    const res = await this.call(
+      'POST',
+      '/v1/payments',
+      this.payBody(ref.amountCents, ref.reference),
+      ref.idempotencyKey
+    )
     return this.txnFromPay(res)
   }
 
@@ -206,30 +280,60 @@ export class CloverAdapter implements TerminalAdapter {
 
   async cancelCharge(): Promise<void> {
     const r = await this.call('POST', '/v1/device/cancel', {})
-    if (r.status !== 200 && r.status !== 209) throw new RequestRejectedError(r.body?.message ?? `Clover returned ${r.status}`, String(r.status))
+    if (r.status !== 200 && r.status !== 209)
+      throw new RequestRejectedError(
+        r.body?.message ?? `Clover returned ${r.status}`,
+        String(r.status)
+      )
   }
 
   async voidCharge(req: { idempotencyKey: string; providerTxnId: string }): Promise<ProviderTxn> {
-    const r = await this.call('POST', `/v1/payments/${req.providerTxnId}/void`, { voidReason: VOID_REASON_CASHIER }, req.idempotencyKey)
-    if (r.status === 200) return { status: 'APPROVED', providerTxnId: req.providerTxnId, raw: scrub(r.body) }
+    const r = await this.call(
+      'POST',
+      `/v1/payments/${req.providerTxnId}/void`,
+      { voidReason: VOID_REASON_CASHIER },
+      req.idempotencyKey
+    )
+    if (r.status === 200)
+      return { status: 'APPROVED', providerTxnId: req.providerTxnId, raw: scrub(r.body) }
     this.classify(r)
     return { status: 'DECLINED', message: r.body?.message ?? 'Void rejected' }
   }
 
-  private refundBody(req: { amountCents: number; originalAmountCents: number }): Record<string, unknown> {
-    return req.amountCents === req.originalAmountCents ? { fullRefund: true } : { amount: toCloverAmount(req.amountCents) }
+  private refundBody(req: {
+    amountCents: number
+    originalAmountCents: number
+  }): Record<string, unknown> {
+    return req.amountCents === req.originalAmountCents
+      ? { fullRefund: true }
+      : { amount: toCloverAmount(req.amountCents) }
   }
 
   async startRefund(req: RefundRequest): Promise<StartResult> {
     // Interac: the customer inserts the card and enters the PIN on the device while this request is held open.
-    const r = await this.call('POST', `/v1/payments/${req.originalRef}/refunds`, this.refundBody(req), req.idempotencyKey)
+    const r = await this.call(
+      'POST',
+      `/v1/payments/${req.originalRef}/refunds`,
+      this.refundBody(req),
+      req.idempotencyKey
+    )
     return { requestRef: req.originalRef, immediate: this.refundTxn(r) }
   }
 
   private refundTxn(r: HttpResponse): ProviderTxn {
-    if (this.classify(r) === 'cancelled') return { status: 'CANCELLED', message: 'Refund cancelled on the device. Nothing was refunded.' }
+    if (this.classify(r) === 'cancelled')
+      return {
+        status: 'CANCELLED',
+        message: 'Refund cancelled on the device. Nothing was refunded.'
+      }
     const refund = r.body?.refund
-    if (refund && !refund.voided) return { status: 'APPROVED', providerTxnId: refund.id, amountCents: refund.amount, raw: scrub({ id: refund.id, amount: refund.amount }) }
+    if (refund && !refund.voided)
+      return {
+        status: 'APPROVED',
+        providerTxnId: refund.id,
+        amountCents: refund.amount,
+        raw: scrub({ id: refund.id, amount: refund.amount })
+      }
     return { status: 'DECLINED', message: 'Refund was not completed' }
   }
 
@@ -237,7 +341,12 @@ export class CloverAdapter implements TerminalAdapter {
     if (!ref.requestRef) return { status: 'NOT_FOUND' }
     // Replay with the same key. The original amount is the full-refund flag when equal; we only know this refund's amount,
     // so partial refunds replay as {amount}. A full refund replays as {amount: total}, which Clover treats as the same total.
-    const r = await this.call('POST', `/v1/payments/${ref.requestRef}/refunds`, { amount: toCloverAmount(ref.amountCents) }, ref.idempotencyKey)
+    const r = await this.call(
+      'POST',
+      `/v1/payments/${ref.requestRef}/refunds`,
+      { amount: toCloverAmount(ref.amountCents) },
+      ref.idempotencyKey
+    )
     return this.refundTxn(r)
   }
 }

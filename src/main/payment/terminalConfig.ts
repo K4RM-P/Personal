@@ -1,6 +1,11 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 import { randomUUID } from 'node:crypto'
 import type { PrismaClient } from '@prisma/client'
-import { PROVIDER_CATALOG, providerInfo, type TerminalProviderId } from '../../shared/paymentCatalog'
+import {
+  PROVIDER_CATALOG,
+  providerInfo,
+  type TerminalProviderId
+} from '../../shared/paymentCatalog'
 import type { AdapterConfig } from './core/types'
 import { decryptSecret, encryptSecret } from './credentialStore'
 
@@ -64,7 +69,10 @@ export async function getRegisterId(db: PrismaClient): Promise<string> {
   return id
 }
 
-export async function getProviderChoice(db: PrismaClient, simulatorAllowed: boolean): Promise<ProviderChoice> {
+export async function getProviderChoice(
+  db: PrismaClient,
+  simulatorAllowed: boolean
+): Promise<ProviderChoice> {
   const raw = await get(db, K.provider)
   const mapped = migrateProviderName(raw, simulatorAllowed)
   if (mapped === 'simulator' && !simulatorAllowed) return 'manual'
@@ -72,7 +80,10 @@ export async function getProviderChoice(db: PrismaClient, simulatorAllowed: bool
   return mapped
 }
 
-export async function getSettings(db: PrismaClient, provider: string): Promise<Record<string, string>> {
+export async function getSettings(
+  db: PrismaClient,
+  provider: string
+): Promise<Record<string, string>> {
   const raw = await get(db, K.settings(provider))
   let s: Record<string, string> = {}
   try {
@@ -94,7 +105,10 @@ async function secretNames(provider: string): Promise<string[]> {
 }
 
 /** Decrypted secrets for one provider. MAIN PROCESS ONLY. */
-export async function getSecrets(db: PrismaClient, provider: string): Promise<Record<string, string>> {
+export async function getSecrets(
+  db: PrismaClient,
+  provider: string
+): Promise<Record<string, string>> {
   const out: Record<string, string> = {}
   for (const n of [...(await secretNames(provider)), 'localCa']) {
     const enc = await get(db, K.secret(provider, n))
@@ -134,7 +148,10 @@ export async function clearOAuth(db: PrismaClient, provider: string): Promise<vo
 }
 
 /** Everything an adapter needs, decrypted. MAIN PROCESS ONLY. */
-export async function loadAdapterConfig(db: PrismaClient, provider: string): Promise<AdapterConfig> {
+export async function loadAdapterConfig(
+  db: PrismaClient,
+  provider: string
+): Promise<AdapterConfig> {
   const settings = await getSettings(db, provider)
   const secrets = await getSecrets(db, provider)
   const oauth = await getOAuth(db, provider)
@@ -179,7 +196,8 @@ export async function mergePairResult(
 ): Promise<void> {
   const cur = await getSettings(db, provider)
   await set(db, K.settings(provider), JSON.stringify({ ...cur, ...(settings ?? {}) }))
-  for (const [k, v] of Object.entries(secrets ?? {})) if (v) await set(db, K.secret(provider, k), encryptSecret(v))
+  for (const [k, v] of Object.entries(secrets ?? {}))
+    if (v) await set(db, K.secret(provider, k), encryptSecret(v))
 }
 
 export interface TerminalConfigView {
@@ -192,7 +210,10 @@ export interface TerminalConfigView {
   printCardOnReceipt: boolean
 }
 
-export async function getTerminalConfigView(db: PrismaClient, simulatorAllowed: boolean): Promise<TerminalConfigView> {
+export async function getTerminalConfigView(
+  db: PrismaClient,
+  simulatorAllowed: boolean
+): Promise<TerminalConfigView> {
   const provider = await getProviderChoice(db, simulatorAllowed)
   const secrets = provider === 'manual' ? {} : await getSecrets(db, provider)
   return {

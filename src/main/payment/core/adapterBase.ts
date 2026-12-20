@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 import { TransportError, type HttpClient, type HttpRequest, type HttpResponse } from './http'
 import { AmbiguousOutcomeError, RequestRejectedError } from './types'
 

@@ -16,24 +16,38 @@ export function TerminalWaitPanel(props: {
   onCancel: () => void
 }): React.JSX.Element {
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4" role="alertdialog" aria-live="polite" aria-label="Waiting for the terminal">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4"
+      role="alertdialog"
+      aria-live="polite"
+      aria-label="Waiting for the terminal"
+    >
       <Card className="w-[440px] max-w-full bg-[var(--card)] p-6 space-y-4">
         <div>
           <CardTitle className="flex items-center gap-2 text-[var(--foreground)]">
             <CreditCard className="icon-5" /> {props.title ?? 'Waiting for customer on terminal'}
           </CardTitle>
-          <CardDescription className="text-[var(--muted-foreground)]">Do not take another payment until this finishes.</CardDescription>
+          <CardDescription className="text-[var(--muted-foreground)]">
+            Do not take another payment until this finishes.
+          </CardDescription>
         </div>
         <div className="rounded-[var(--radius)] border border-[var(--primary)] bg-[var(--muted)] px-4 py-3 text-center">
-          <div className="text-xs font-semibold text-[var(--muted-foreground)]">Amount on the terminal</div>
-          <div className="text-4xl font-bold text-[var(--primary)]">{formatCurrency(props.amountCents)}</div>
+          <div className="text-xs font-semibold text-[var(--muted-foreground)]">
+            Amount on the terminal
+          </div>
+          <div className="text-4xl font-bold text-[var(--primary)]">
+            {formatCurrency(props.amountCents)}
+          </div>
         </div>
         <div className="flex items-center gap-2 text-sm" role="status">
           <Loader2 className="icon-4 animate-spin" />
           <span>{props.message}</span>
         </div>
         {!props.canCancel && (
-          <p className="text-xs text-[var(--muted-foreground)]">This terminal cannot be cancelled from the POS. To stop, press Cancel on the terminal itself.</p>
+          <p className="text-xs text-[var(--muted-foreground)]">
+            This terminal cannot be cancelled from the POS. To stop, press Cancel on the terminal
+            itself.
+          </p>
         )}
         <button
           onClick={props.onCancel}

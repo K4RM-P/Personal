@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 import { send } from '../core/adapterBase'
 import { encodeForm, nodeHttpClient, type HttpClient, type HttpResponse } from '../core/http'
 import {
@@ -161,7 +162,8 @@ export class StripeAdapter implements TerminalAdapter {
   }
 
   async testConnection(): Promise<TerminalStatus> {
-    if (!this.readerId) return { connected: false, message: 'No reader registered. Use the pairing wizard.' }
+    if (!this.readerId)
+      return { connected: false, message: 'No reader registered. Use the pairing wizard.' }
     try {
       const res = await this.call('GET', `/v1/terminal/readers/${this.readerId}`)
       this.rejectIf(res)
@@ -179,7 +181,11 @@ export class StripeAdapter implements TerminalAdapter {
 
   // ------------------------------------------------------------------ charge
 
-  private piParams(req: { amountCents: number; reference: string; idempotencyKey: string }): Record<string, unknown> {
+  private piParams(req: {
+    amountCents: number
+    reference: string
+    idempotencyKey: string
+  }): Record<string, unknown> {
     return {
       amount: toStripeAmount(req.amountCents),
       currency: CURRENCY,
@@ -192,7 +198,12 @@ export class StripeAdapter implements TerminalAdapter {
 
   async startCharge(req: ChargeRequest): Promise<StartResult> {
     if (!this.readerId) throw new RequestRejectedError('No reader registered.', 'no_reader')
-    const pi = await this.call('POST', '/v1/payment_intents', this.piParams(req), `${req.idempotencyKey}-pi`)
+    const pi = await this.call(
+      'POST',
+      '/v1/payment_intents',
+      this.piParams(req),
+      `${req.idempotencyKey}-pi`
+    )
     this.rejectIf(pi)
     const piId: string = pi.body.id
     let proc: HttpResponse
@@ -217,9 +228,13 @@ export class StripeAdapter implements TerminalAdapter {
     }
     if (this.simulated) {
       // https://docs.stripe.com/terminal/references/testing : simulated reader needs an explicit presentment
-      await this.call('POST', `/v1/test_helpers/terminal/readers/${this.readerId}/present_payment_method`, {
-        type: this.simCard
-      }).catch(() => undefined)
+      await this.call(
+        'POST',
+        `/v1/test_helpers/terminal/readers/${this.readerId}/present_payment_method`,
+        {
+          type: this.simCard
+        }
+      ).catch(() => undefined)
     }
     return { requestRef: piId, providerTxnId: piId }
   }
@@ -239,7 +254,11 @@ export class StripeAdapter implements TerminalAdapter {
       const pi = await this.call(
         'POST',
         '/v1/payment_intents',
-        this.piParams({ amountCents: ref.amountCents, reference: ref.reference, idempotencyKey: ref.idempotencyKey }),
+        this.piParams({
+          amountCents: ref.amountCents,
+          reference: ref.reference,
+          idempotencyKey: ref.idempotencyKey
+        }),
         `${ref.idempotencyKey}-pi`
       )
       this.rejectIf(pi)
@@ -262,7 +281,13 @@ export class StripeAdapter implements TerminalAdapter {
           raw
         }
       case 'canceled':
-        return { status: 'CANCELLED', providerTxnId: pi.id, requestRef: pi.id, message: 'Cancelled. Not charged.', raw }
+        return {
+          status: 'CANCELLED',
+          providerTxnId: pi.id,
+          requestRef: pi.id,
+          message: 'Cancelled. Not charged.',
+          raw
+        }
       case 'processing':
         return { status: 'PENDING', providerTxnId: pi.id, requestRef: pi.id, raw }
     }
@@ -270,25 +295,42 @@ export class StripeAdapter implements TerminalAdapter {
     const reader = await this.call('GET', `/v1/terminal/readers/${this.readerId}`)
     this.rejectIf(reader)
     const action = reader.body.action
-    if (action?.type === 'process_payment_intent' && action.process_payment_intent?.payment_intent === pi.id) {
-      if (action.status === 'in_progress') return { status: 'PENDING', providerTxnId: pi.id, requestRef: pi.id, raw }
+    if (
+      action?.type === 'process_payment_intent' &&
+      action.process_payment_intent?.payment_intent === pi.id
+    ) {
+      if (action.status === 'in_progress')
+        return { status: 'PENDING', providerTxnId: pi.id, requestRef: pi.id, raw }
       if (action.status === 'failed') {
         // https://docs.stripe.com/api/terminal/readers/object : failure_code e.g. card_declined, customer_canceled, connection_error
         const code: string | undefined = action.failure_code
         const msg: string = action.failure_message ?? code ?? 'Not approved'
         if (code === 'customer_canceled') {
           await this.cancelPi(pi.id).catch(() => undefined)
-          return { status: 'CANCELLED', providerTxnId: pi.id, requestRef: pi.id, message: 'The customer cancelled on the terminal. Not charged.', raw }
+          return {
+            status: 'CANCELLED',
+            providerTxnId: pi.id,
+            requestRef: pi.id,
+            message: 'The customer cancelled on the terminal. Not charged.',
+            raw
+          }
         }
         // "connection_error: the payment may have authorized": stay pending until the PaymentIntent says otherwise.
-        if (code === 'connection_error') return { status: 'PENDING', providerTxnId: pi.id, requestRef: pi.id, raw }
+        if (code === 'connection_error')
+          return { status: 'PENDING', providerTxnId: pi.id, requestRef: pi.id, raw }
         await this.cancelPi(pi.id).catch(() => undefined)
         return { status: 'DECLINED', providerTxnId: pi.id, requestRef: pi.id, message: msg, raw }
       }
     }
     if (pi.last_payment_error) {
       await this.cancelPi(pi.id).catch(() => undefined)
-      return { status: 'DECLINED', providerTxnId: pi.id, requestRef: pi.id, message: pi.last_payment_error.message ?? 'Declined', raw }
+      return {
+        status: 'DECLINED',
+        providerTxnId: pi.id,
+        requestRef: pi.id,
+        message: pi.last_payment_error.message ?? 'Declined',
+        raw
+      }
     }
     // Not processing and never charged: the reader has no action for this intent.
     return { status: 'NOT_FOUND', providerTxnId: pi.id, requestRef: pi.id, raw }
@@ -302,7 +344,10 @@ export class StripeAdapter implements TerminalAdapter {
   }
 
   async voidCharge(): Promise<ProviderTxn> {
-    throw new RequestRejectedError('Stripe Terminal payments are refunded, not voided.', 'void_unsupported')
+    throw new RequestRejectedError(
+      'Stripe Terminal payments are refunded, not voided.',
+      'void_unsupported'
+    )
   }
 
   // ------------------------------------------------------------------ refunds
@@ -343,9 +388,19 @@ export class StripeAdapter implements TerminalAdapter {
   private refundTxn(refund: any): ProviderTxn {
     // VERIFY: full refund.status enum (docs show "succeeded"): https://docs.stripe.com/api/refunds/object
     if (refund.status === 'failed' || refund.status === 'canceled')
-      return { status: 'DECLINED', providerTxnId: refund.id, message: `Refund ${refund.status}`, raw: scrub(refund) }
+      return {
+        status: 'DECLINED',
+        providerTxnId: refund.id,
+        message: `Refund ${refund.status}`,
+        raw: scrub(refund)
+      }
     if (refund.status === 'succeeded' || refund.status === 'pending')
-      return { status: 'APPROVED', providerTxnId: refund.id, amountCents: refund.amount, raw: scrub(refund) }
+      return {
+        status: 'APPROVED',
+        providerTxnId: refund.id,
+        amountCents: refund.amount,
+        raw: scrub(refund)
+      }
     return { status: 'PENDING', providerTxnId: refund.id, raw: scrub(refund) }
   }
 
@@ -363,7 +418,11 @@ export class StripeAdapter implements TerminalAdapter {
     if (a?.type === 'refund_payment' && a.refund_payment?.payment_intent === pi) {
       if (a.status === 'in_progress') return { status: 'PENDING' }
       if (a.status === 'failed') {
-        if (a.failure_code === 'customer_canceled') return { status: 'CANCELLED', message: 'The customer cancelled the refund. Nothing was refunded.' }
+        if (a.failure_code === 'customer_canceled')
+          return {
+            status: 'CANCELLED',
+            message: 'The customer cancelled the refund. Nothing was refunded.'
+          }
         return { status: 'DECLINED', message: a.failure_message ?? 'Refund failed' }
       }
     }

@@ -3,7 +3,8 @@
  */
 import type { TerminalProviderId } from './paymentCatalog'
 
-export type TxnState = 'PENDING' | 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'UNKNOWN' | 'VOIDED' | 'REFUNDED'
+export type TxnState =
+  'PENDING' | 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'UNKNOWN' | 'VOIDED' | 'REFUNDED'
 export type CardKind = 'CREDIT' | 'DEBIT' | 'INTERAC' | 'UNKNOWN'
 
 export interface Capabilities {
@@ -50,7 +51,8 @@ export interface SurchargeAdjustmentDTO {
   message: string
 }
 
-export type TerminalOutcomeStatus = 'APPROVED' | 'DECLINED' | 'CANCELLED' | 'UNKNOWN' | 'ERROR' | 'BLOCKED'
+export type TerminalOutcomeStatus =
+  'APPROVED' | 'DECLINED' | 'CANCELLED' | 'UNKNOWN' | 'ERROR' | 'BLOCKED'
 
 export interface TerminalOutcomeDTO {
   status: TerminalOutcomeStatus

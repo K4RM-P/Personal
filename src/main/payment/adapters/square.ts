@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 import { send } from '../core/adapterBase'
 import { nodeHttpClient, type HttpClient, type HttpResponse } from '../core/http'
 import { scrub } from '../core/scrub'
@@ -76,11 +77,25 @@ export class SquareAdapter implements TerminalAdapter {
     this.base = cfg.environment === 'sandbox' ? SQUARE_SANDBOX : SQUARE_PROD
   }
 
-  private async call(method: 'GET' | 'POST', path: string, json?: unknown, mutating = method === 'POST'): Promise<HttpResponse> {
-    if (!this.token) throw new RequestRejectedError('Square is not connected. Connect Square in Settings > Payments.', 'no_token')
+  private async call(
+    method: 'GET' | 'POST',
+    path: string,
+    json?: unknown,
+    mutating = method === 'POST'
+  ): Promise<HttpResponse> {
+    if (!this.token)
+      throw new RequestRejectedError(
+        'Square is not connected. Connect Square in Settings > Payments.',
+        'no_token'
+      )
     const res = await send(
       this.http,
-      { method, url: `${this.base}${path}`, headers: { Authorization: `Bearer ${this.token}`, 'Square-Version': SQUARE_VERSION }, json },
+      {
+        method,
+        url: `${this.base}${path}`,
+        headers: { Authorization: `Bearer ${this.token}`, 'Square-Version': SQUARE_VERSION },
+        json
+      },
       { mutating }
     )
     if (res.status >= 500) {
@@ -106,12 +121,23 @@ export class SquareAdapter implements TerminalAdapter {
         this.rejectIf(r)
         const dc = r.body.device_code
         if (dc.status === 'PAIRED' && dc.device_id)
-          return { ok: true, message: 'Terminal paired.', settings: { deviceId: dc.device_id, locationId: dc.location_id ?? this.locationId } }
-        return { ok: false, message: `Waiting for the terminal. Enter code ${dc.code} on the Square Terminal.` }
+          return {
+            ok: true,
+            message: 'Terminal paired.',
+            settings: { deviceId: dc.device_id, locationId: dc.location_id ?? this.locationId }
+          }
+        return {
+          ok: false,
+          message: `Waiting for the terminal. Enter code ${dc.code} on the Square Terminal.`
+        }
       }
       const r = await this.call('POST', '/devices/codes', {
         idempotency_key: input.idempotencyKey,
-        device_code: { name: input.name || 'Vantis register', product_type: 'TERMINAL_API', location_id: input.locationId }
+        device_code: {
+          name: input.name || 'Vantis register',
+          product_type: 'TERMINAL_API',
+          location_id: input.locationId
+        }
       })
       this.rejectIf(r)
       const dc = r.body.device_code
@@ -130,7 +156,11 @@ export class SquareAdapter implements TerminalAdapter {
     try {
       const r = await this.call('GET', '/locations', undefined, false)
       this.rejectIf(r)
-      return { connected: true, label: `Square Terminal ${this.deviceId.slice(0, 8)}`, message: 'Connected to Square. The terminal answers when a payment is sent.' }
+      return {
+        connected: true,
+        label: `Square Terminal ${this.deviceId.slice(0, 8)}`,
+        message: 'Connected to Square. The terminal answers when a payment is sent.'
+      }
     } catch (e) {
       return { connected: false, message: (e as Error).message }
     }
@@ -147,7 +177,11 @@ export class SquareAdapter implements TerminalAdapter {
         reference_id: req.reference,
         // Vantis applies its own surcharge rule; never let the terminal add one.
         // VERIFY: allow_auto_card_surcharge is Beta: https://developer.squareup.com/reference/square/objects/DeviceCheckoutOptions
-        device_options: { device_id: this.deviceId, skip_receipt_screen: false, allow_auto_card_surcharge: false }
+        device_options: {
+          device_id: this.deviceId,
+          skip_receipt_screen: false,
+          allow_auto_card_surcharge: false
+        }
       }
     })
     this.rejectIf(r)
@@ -162,12 +196,23 @@ export class SquareAdapter implements TerminalAdapter {
       checkout = r.body.checkout
     } else {
       // VERIFY: search filter shape (device_id/status/created_at): https://developer.squareup.com/reference/square/terminal-api/search-terminal-checkouts
-      const r = await this.call('POST', '/terminals/checkouts/search', { query: { filter: { device_id: this.deviceId } }, limit: 100 })
+      const r = await this.call('POST', '/terminals/checkouts/search', {
+        query: { filter: { device_id: this.deviceId } },
+        limit: 100
+      })
       this.rejectIf(r)
-      checkout = (r.body.checkouts ?? []).find((c: any) => c.reference_id === ref.reference)
-      if (!checkout) return { status: 'NOT_FOUND' }
+      const found = (r.body.checkouts ?? []).find((c: any) => c.reference_id === ref.reference)
+      if (!found) return { status: 'NOT_FOUND' }
+      // Read the full, current checkout by id (search results can be partial).
+      const full = await this.call('GET', `/terminals/checkouts/${found.id}`)
+      this.rejectIf(full)
+      checkout = full.body.checkout
     }
-    const raw = scrub({ id: checkout.id, status: checkout.status, cancel_reason: checkout.cancel_reason })
+    const raw = scrub({
+      id: checkout.id,
+      status: checkout.status,
+      cancel_reason: checkout.cancel_reason
+    })
     switch (checkout.status) {
       case 'PENDING':
       case 'IN_PROGRESS':
@@ -175,7 +220,12 @@ export class SquareAdapter implements TerminalAdapter {
         return { status: 'PENDING', requestRef: checkout.id, raw }
       case 'CANCELED':
         // https://developer.squareup.com/docs/terminal-api/square-terminal-payments : canceled checkouts hold no payment
-        return { status: 'CANCELLED', requestRef: checkout.id, message: `Cancelled${checkout.cancel_reason ? ` (${checkout.cancel_reason})` : ''}. Not charged.`, raw }
+        return {
+          status: 'CANCELLED',
+          requestRef: checkout.id,
+          message: `Cancelled${checkout.cancel_reason ? ` (${checkout.cancel_reason})` : ''}. Not charged.`,
+          raw
+        }
       case 'COMPLETED': {
         const paymentId = checkout.payment_ids?.[0]
         if (!paymentId) return { status: 'PENDING', requestRef: checkout.id, raw }
@@ -183,8 +233,21 @@ export class SquareAdapter implements TerminalAdapter {
         this.rejectIf(p)
         const pay = p.body.payment
         if (pay.status === 'COMPLETED' || pay.status === 'APPROVED')
-          return { status: 'APPROVED', requestRef: checkout.id, providerTxnId: pay.id, amountCents: pay.total_money?.amount ?? pay.amount_money?.amount, card: this.cardFrom(pay), raw: scrub({ ...raw as object, payment: { id: pay.id, status: pay.status } }) }
-        return { status: 'DECLINED', requestRef: checkout.id, providerTxnId: pay.id, message: `Payment ${pay.status}`, raw }
+          return {
+            status: 'APPROVED',
+            requestRef: checkout.id,
+            providerTxnId: pay.id,
+            amountCents: pay.total_money?.amount ?? pay.amount_money?.amount,
+            card: this.cardFrom(pay),
+            raw: scrub({ ...(raw as object), payment: { id: pay.id, status: pay.status } })
+          }
+        return {
+          status: 'DECLINED',
+          requestRef: checkout.id,
+          providerTxnId: pay.id,
+          message: `Payment ${pay.status}`,
+          raw
+        }
       }
       default:
         return { status: 'PENDING', requestRef: checkout.id, raw }
@@ -198,7 +261,10 @@ export class SquareAdapter implements TerminalAdapter {
   }
 
   async voidCharge(): Promise<ProviderTxn> {
-    throw new RequestRejectedError('Square Terminal payments are refunded, not voided.', 'void_unsupported')
+    throw new RequestRejectedError(
+      'Square Terminal payments are refunded, not voided.',
+      'void_unsupported'
+    )
   }
 
   // ------------------------------------------------------------------ refunds
@@ -208,7 +274,12 @@ export class SquareAdapter implements TerminalAdapter {
       // https://developer.squareup.com/reference/square/terminal-api/create-terminal-refund : payment_id, amount_money, reason, device_id required
       const r = await this.call('POST', '/terminals/refunds', {
         idempotency_key: req.idempotencyKey,
-        refund: { payment_id: req.originalRef, amount_money: toSquareMoney(req.amountCents), reason: req.reason ?? 'Refund', device_id: this.deviceId }
+        refund: {
+          payment_id: req.originalRef,
+          amount_money: toSquareMoney(req.amountCents),
+          reason: req.reason ?? 'Refund',
+          device_id: this.deviceId
+        }
       })
       this.rejectIf(r)
       return { requestRef: r.body.refund.id }
@@ -225,7 +296,10 @@ export class SquareAdapter implements TerminalAdapter {
     const st = r.body.refund.status
     return {
       requestRef: `refund:${r.body.refund.id}`,
-      immediate: st === 'REJECTED' || st === 'FAILED' ? { status: 'DECLINED', message: `Refund ${st}` } : { status: 'APPROVED', providerTxnId: r.body.refund.id }
+      immediate:
+        st === 'REJECTED' || st === 'FAILED'
+          ? { status: 'DECLINED', message: `Refund ${st}` }
+          : { status: 'APPROVED', providerTxnId: r.body.refund.id }
     }
   }
 
@@ -235,15 +309,23 @@ export class SquareAdapter implements TerminalAdapter {
       const r = await this.call('GET', `/refunds/${ref.requestRef.slice(7)}`)
       this.rejectIf(r)
       const st = r.body.refund.status
-      if (st === 'COMPLETED' || st === 'PENDING') return { status: 'APPROVED', providerTxnId: r.body.refund.id }
+      if (st === 'COMPLETED' || st === 'PENDING')
+        return { status: 'APPROVED', providerTxnId: r.body.refund.id }
       return { status: 'DECLINED', message: `Refund ${st}` }
     }
     const r = await this.call('GET', `/terminals/refunds/${ref.requestRef}`)
     this.rejectIf(r)
     const t = r.body.refund
     const raw = scrub({ id: t.id, status: t.status, cancel_reason: t.cancel_reason })
-    if (t.status === 'COMPLETED') return { status: 'APPROVED', providerTxnId: t.refund_id ?? t.id, requestRef: t.id, raw }
-    if (t.status === 'CANCELED') return { status: 'CANCELLED', requestRef: t.id, message: 'Refund cancelled. Nothing was refunded.', raw }
+    if (t.status === 'COMPLETED')
+      return { status: 'APPROVED', providerTxnId: t.refund_id ?? t.id, requestRef: t.id, raw }
+    if (t.status === 'CANCELED')
+      return {
+        status: 'CANCELLED',
+        requestRef: t.id,
+        message: 'Refund cancelled. Nothing was refunded.',
+        raw
+      }
     return { status: 'PENDING', requestRef: t.id, raw }
   }
 

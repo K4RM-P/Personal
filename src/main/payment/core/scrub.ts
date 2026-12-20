@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 /**
  * Scrubs raw provider responses before they are persisted or logged.
  *

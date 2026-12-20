@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- provider JSON wire shapes are untyped by nature */
 import { send } from '../core/adapterBase'
 import { nodeHttpClient, type HttpClient, type HttpResponse } from '../core/http'
 import { scrub } from '../core/scrub'
@@ -104,8 +105,13 @@ export class MonerisGoAdapter implements TerminalAdapter {
   }
 
   private async post(request: Record<string, string>, dataId: string): Promise<HttpResponse> {
-    if (!this.apiToken || !this.storeId) throw new RequestRejectedError('Moneris Go store credentials are not set.', 'no_creds')
-    const res = await send(this.http, { method: 'POST', url: this.url, json: this.envelope(request, dataId) }, { mutating: true })
+    if (!this.apiToken || !this.storeId)
+      throw new RequestRejectedError('Moneris Go store credentials are not set.', 'no_creds')
+    const res = await send(
+      this.http,
+      { method: 'POST', url: this.url, json: this.envelope(request, dataId) },
+      { mutating: true }
+    )
     if (res.status >= 500) throw new AmbiguousOutcomeError(`Moneris returned ${res.status}`)
     return res
   }
@@ -121,7 +127,8 @@ export class MonerisGoAdapter implements TerminalAdapter {
       if (code === '5906' || code === '5907') throw new AmbiguousOutcomeError(msg)
       throw new RequestRejectedError(msg, code, code === '5904')
     }
-    if (!r) throw new RequestRejectedError(`Unexpected Moneris response (${res.status})`, 'bad_response')
+    if (!r)
+      throw new RequestRejectedError(`Unexpected Moneris response (${res.status})`, 'bad_response')
     return r
   }
 
@@ -129,19 +136,30 @@ export class MonerisGoAdapter implements TerminalAdapter {
     const code = String(r.statusCode ?? '')
     const raw = scrub(r)
     if (code === '5461') throw new RequestRejectedError('The terminal is busy.', code, true)
-    if (REJECTED.has(code)) throw new RequestRejectedError(r.status ?? `Moneris ${code}`, code, false)
+    if (REJECTED.has(code))
+      throw new RequestRejectedError(r.status ?? `Moneris ${code}`, code, false)
     if (code === '5476') throw new AmbiguousOutcomeError('Moneris communication error')
     if (r.completed === 'true' || r.completed === true) {
       // Cross-check responseCode: < 050 approved: message-field-data-description.md
       if (APPROVED.has(code) || (code === '5206' && Number(r.responseCode) < 50)) {
-        return { status: 'APPROVED', providerTxnId: `${orderId}|${r.transactionId}`, amountCents: Number(r.approvedAmount ?? r.totalAmount), card: this.cardFrom(r), message: 'Approved', raw }
+        return {
+          status: 'APPROVED',
+          providerTxnId: `${orderId}|${r.transactionId}`,
+          amountCents: Number(r.approvedAmount ?? r.totalAmount),
+          card: this.cardFrom(r),
+          message: 'Approved',
+          raw
+        }
       }
-      if (DECLINED.has(code) || (code === '5206' && Number(r.responseCode) >= 50)) return { status: 'DECLINED', message: r.status ?? 'Declined', raw }
+      if (DECLINED.has(code) || (code === '5206' && Number(r.responseCode) >= 50))
+        return { status: 'DECLINED', message: r.status ?? 'Declined', raw }
       // VERIFY: 5453 "Not Completed" assumed to mean no authorization happened
-      if (NOT_CHARGED.has(code) || code === '5453') return { status: 'CANCELLED', message: `${r.status ?? 'Cancelled'}. Not charged.`, raw }
+      if (NOT_CHARGED.has(code) || code === '5453')
+        return { status: 'CANCELLED', message: `${r.status ?? 'Cancelled'}. Not charged.`, raw }
       return { status: 'DECLINED', message: r.status ?? `Moneris ${code}`, raw }
     }
-    if (IN_PROGRESS.has(code) || code === '') return { status: 'PENDING', requestRef: r.receiptUrl, raw }
+    if (IN_PROGRESS.has(code) || code === '')
+      return { status: 'PENDING', requestRef: r.receiptUrl, raw }
     return { status: 'PENDING', requestRef: r.receiptUrl, raw }
   }
 
@@ -169,14 +187,24 @@ export class MonerisGoAdapter implements TerminalAdapter {
   async pair(input: PairInput): Promise<PairResult> {
     this.configure({
       environment: input.environment === 'production' ? 'production' : 'sandbox',
-      settings: { storeId: input.storeId ?? '', terminalId: input.terminalId ?? '', istConfigCode: input.istConfigCode ?? '' },
+      settings: {
+        storeId: input.storeId ?? '',
+        terminalId: input.terminalId ?? '',
+        istConfigCode: input.istConfigCode ?? ''
+      },
       secrets: { apiToken: input.apiToken ?? '' }
     })
     const t = await this.testConnection()
     return {
       ok: t.connected,
       message: t.message ?? '',
-      settings: t.connected ? { storeId: input.storeId, terminalId: input.terminalId, istConfigCode: input.istConfigCode } : undefined,
+      settings: t.connected
+        ? {
+            storeId: input.storeId,
+            terminalId: input.terminalId,
+            istConfigCode: input.istConfigCode
+          }
+        : undefined,
       secrets: t.connected ? { apiToken: input.apiToken } : undefined
     }
   }
@@ -184,9 +212,20 @@ export class MonerisGoAdapter implements TerminalAdapter {
   async testConnection(): Promise<TerminalStatus> {
     try {
       // get-device-info-api.md: action getDeviceInfo (idempotent, no card involved)
-      const res = await this.post({ action: 'getDeviceInfo', idempotencyKey: `info${Date.now()}`, terminalId: this.terminalId }, `info${Date.now()}`)
+      const res = await this.post(
+        {
+          action: 'getDeviceInfo',
+          idempotencyKey: `info${Date.now()}`,
+          terminalId: this.terminalId
+        },
+        `info${Date.now()}`
+      )
       const r = this.receiptOf(res)
-      return { connected: true, label: `Moneris Go ${this.terminalId}`, message: r.hardwareSn ? `Terminal ${r.hardwareSn} reachable` : 'Terminal reachable' }
+      return {
+        connected: true,
+        label: `Moneris Go ${this.terminalId}`,
+        message: r.hardwareSn ? `Terminal ${r.hardwareSn} reachable` : 'Terminal reachable'
+      }
     } catch (e) {
       return { connected: false, message: (e as Error).message }
     }
@@ -203,11 +242,17 @@ export class MonerisGoAdapter implements TerminalAdapter {
   }
 
   async startCharge(req: ChargeRequest): Promise<StartResult> {
-    const res = await this.post(this.purchaseReq(req.amountCents, req.idempotencyKey), req.idempotencyKey)
+    const res = await this.post(
+      this.purchaseReq(req.amountCents, req.idempotencyKey),
+      req.idempotencyKey
+    )
     const r = this.receiptOf(res)
     const txn = this.txnFrom(r, req.idempotencyKey)
     // cloud-integration.md: first response is validation (completed=false) with a receiptUrl to poll
-    return { requestRef: r.receiptUrl ?? req.idempotencyKey, immediate: txn.status === 'PENDING' ? undefined : txn }
+    return {
+      requestRef: r.receiptUrl ?? req.idempotencyKey,
+      immediate: txn.status === 'PENDING' ? undefined : txn
+    }
   }
 
   /**
@@ -218,14 +263,21 @@ export class MonerisGoAdapter implements TerminalAdapter {
   async getCharge(ref: LookupRef): Promise<ProviderTxn> {
     if (ref.requestRef?.startsWith('http')) {
       const res = await send(this.http, { method: 'GET', url: ref.requestRef }, { mutating: false })
-      if (res.status === 200 && res.body?.receipt) return this.txnFrom(res.body.receipt, ref.idempotencyKey)
+      if (res.status === 200 && res.body?.receipt)
+        return this.txnFrom(res.body.receipt, ref.idempotencyKey)
     }
-    const res = await this.post(this.purchaseReq(ref.amountCents, ref.idempotencyKey), ref.idempotencyKey)
+    const res = await this.post(
+      this.purchaseReq(ref.amountCents, ref.idempotencyKey),
+      ref.idempotencyKey
+    )
     return this.txnFrom(this.receiptOf(res), ref.idempotencyKey)
   }
 
   async cancelCharge(): Promise<void> {
-    throw new RequestRejectedError('Moneris Go Cloud terminals are cancelled on the terminal itself.', 'cancel_unsupported')
+    throw new RequestRejectedError(
+      'Moneris Go Cloud terminals are cancelled on the terminal itself.',
+      'cancel_unsupported'
+    )
   }
 
   private split(providerTxnId: string): { orderId: string; transactionId: string } {
@@ -235,31 +287,57 @@ export class MonerisGoAdapter implements TerminalAdapter {
 
   async voidCharge(req: { idempotencyKey: string; providerTxnId: string }): Promise<ProviderTxn> {
     const { orderId, transactionId } = this.split(req.providerTxnId)
-    const res = await this.post({ action: 'void', idempotencyKey: req.idempotencyKey, orderId, transactionId, terminalId: this.terminalId }, req.idempotencyKey)
+    const res = await this.post(
+      {
+        action: 'void',
+        idempotencyKey: req.idempotencyKey,
+        orderId,
+        transactionId,
+        terminalId: this.terminalId
+      },
+      req.idempotencyKey
+    )
     const t = this.txnFrom(this.receiptOf(res), orderId)
     return t.status === 'APPROVED' ? { ...t, providerTxnId: req.providerTxnId } : t
   }
 
   private refundReq(amountCents: number, originalRef: string, key: string): Record<string, string> {
     const { orderId, transactionId } = this.split(originalRef)
-    return { action: 'refund', idempotencyKey: key, orderId, transactionId, terminalId: this.terminalId, totalAmount: toMonerisAmount(amountCents) }
+    return {
+      action: 'refund',
+      idempotencyKey: key,
+      orderId,
+      transactionId,
+      terminalId: this.terminalId,
+      totalAmount: toMonerisAmount(amountCents)
+    }
   }
 
   async startRefund(req: RefundRequest): Promise<StartResult> {
-    const res = await this.post(this.refundReq(req.amountCents, req.originalRef, req.idempotencyKey), req.idempotencyKey)
+    const res = await this.post(
+      this.refundReq(req.amountCents, req.originalRef, req.idempotencyKey),
+      req.idempotencyKey
+    )
     const r = this.receiptOf(res)
     const txn = this.txnFrom(r, req.idempotencyKey)
-    return { requestRef: `${r.receiptUrl ?? ''}#${req.originalRef}`, immediate: txn.status === 'PENDING' ? undefined : txn }
+    return {
+      requestRef: `${r.receiptUrl ?? ''}#${req.originalRef}`,
+      immediate: txn.status === 'PENDING' ? undefined : txn
+    }
   }
 
   async getRefund(ref: LookupRef): Promise<ProviderTxn> {
     const [url, original] = (ref.requestRef ?? '#').split('#')
     if (url.startsWith('http')) {
       const res = await send(this.http, { method: 'GET', url }, { mutating: false })
-      if (res.status === 200 && res.body?.receipt) return this.txnFrom(res.body.receipt, ref.idempotencyKey)
+      if (res.status === 200 && res.body?.receipt)
+        return this.txnFrom(res.body.receipt, ref.idempotencyKey)
     }
     if (!original) return { status: 'NOT_FOUND' }
-    const res = await this.post(this.refundReq(ref.amountCents, original, ref.idempotencyKey), ref.idempotencyKey)
+    const res = await this.post(
+      this.refundReq(ref.amountCents, original, ref.idempotencyKey),
+      ref.idempotencyKey
+    )
     return this.txnFrom(this.receiptOf(res), ref.idempotencyKey)
   }
 }

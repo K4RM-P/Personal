@@ -5,7 +5,13 @@ import { getActiveProvider } from '../payment/paymentService'
 import { getTerminalConfigDTO, terminalTest } from '../payment/terminalService'
 import { assertLicenseAllows } from '../license/licenseRuntime'
 import { friendlyErrorMessage } from '../../shared/license'
-import type { ChargeOptions, ChargeResult, RefundResult, VoidResult, ReaderStatus } from '../../shared/types'
+import type {
+  ChargeOptions,
+  ChargeResult,
+  RefundResult,
+  VoidResult,
+  ReaderStatus
+} from '../../shared/types'
 
 /**
  * Legacy PaymentProvider IPC. Only the Manual / standalone terminal flows through here now
@@ -15,13 +21,20 @@ import type { ChargeOptions, ChargeResult, RefundResult, VoidResult, ReaderStatu
 export function registerPaymentHandlers(db: PrismaClient): void {
   ipcMain.handle(
     IPC.PAYMENT_CHARGE,
-    async (_e, args: { amountCents: number; orderRef: string; options?: ChargeOptions }): Promise<ChargeResult> => {
+    async (
+      _e,
+      args: { amountCents: number; orderRef: string; options?: ChargeOptions }
+    ): Promise<ChargeResult> => {
       try {
         assertLicenseAllows('payment.take')
         const provider = await getActiveProvider(db)
         return await provider.charge(args.amountCents, args.orderRef, args.options)
       } catch (err) {
-        return { status: 'error', amountCents: args.amountCents, message: friendlyErrorMessage(err) }
+        return {
+          status: 'error',
+          amountCents: args.amountCents,
+          message: friendlyErrorMessage(err)
+        }
       }
     }
   )
@@ -39,20 +52,28 @@ export function registerPaymentHandlers(db: PrismaClient): void {
     }
   )
 
-  ipcMain.handle(IPC.PAYMENT_VOID, async (_e, args: { transactionId: string }): Promise<VoidResult> => {
-    try {
-      assertLicenseAllows('refund')
-      const provider = await getActiveProvider(db)
-      return await provider.void(args.transactionId)
-    } catch (err) {
-      return { status: 'error', message: (err as Error).message }
+  ipcMain.handle(
+    IPC.PAYMENT_VOID,
+    async (_e, args: { transactionId: string }): Promise<VoidResult> => {
+      try {
+        assertLicenseAllows('refund')
+        const provider = await getActiveProvider(db)
+        return await provider.void(args.transactionId)
+      } catch (err) {
+        return { status: 'error', message: (err as Error).message }
+      }
     }
-  })
+  )
 
   ipcMain.handle(IPC.PAYMENT_GET_READER_STATUS, async (): Promise<ReaderStatus> => {
     const cfg = await getTerminalConfigDTO(db)
     if (cfg.provider === 'manual')
-      return { connected: true, provider: 'manual', label: 'External / standalone terminal', message: 'Manual mode: run the card on your standalone terminal, then confirm here' }
+      return {
+        connected: true,
+        provider: 'manual',
+        label: 'External / standalone terminal',
+        message: 'Manual mode: run the card on your standalone terminal, then confirm here'
+      }
     const t = await terminalTest(db)
     return { connected: t.connected, provider: cfg.provider, label: t.label, message: t.message }
   })
