@@ -37,7 +37,7 @@ Known pre-existing failure: 3 date-range tests in `reportQueries.test.ts` fail o
 
 Domain modules under `src/main/` each pair a `db/queries/*Queries.ts` (data access + business rules) with an `ipc/*Handlers.ts` (thin IPC wrapper): featureFlag, customer (incl. credit ledger/loyalty points), pricingTier, product/catalog, transaction/POS, refund, compliance (prescription audit), backup, payment, report, user, settings.
 
-Payment providers live in `src/main/payment/providers/` (Stripe, Clover, Moneris, Global Payments, Square Terminal, plus Manual/Mock adapters for dev/testing) behind a common adapter interface — check `paymentRegistry`/`gatewayAdapters` tests for the shared contract before adding a new provider.
+Terminal payments: every real terminal goes through `src/main/payment/core/engine.ts` (one persisted state machine, idempotency keys, polling, cancel, unknown-outcome recovery, surcharge guard) with thin per-provider wire adapters in `src/main/payment/adapters/`; the UI reads `capabilities()` and `src/shared/paymentCatalog.ts`. Manual/standalone stays the default (legacy `PaymentProvider`). See `docs/payments/PROVIDERS.md`; the shared conformance suite is `src/__tests__/payments/conformance.test.ts` (add a fixture for any new adapter).
 
 Settings persistence is generic: a single `Setting` Prisma model + `settingsQueries.ts` + IPC, not per-feature tables — new device-level preferences (like display density) should reuse this rather than adding new schema.
 

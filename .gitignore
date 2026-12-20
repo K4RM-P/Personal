@@ -15,6 +15,7 @@ prisma/dev.db*
 .env
 .env.*
 !.env.example
+!.env.payments.example
 
 # Local-only dev license signing key (never commit)
 .local/
@@ -30,3 +31,6 @@ out/
 *.pfx
 *.p12
 *.pem
+
+# Live payment sandbox keys
+.env.payments
