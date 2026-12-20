@@ -13,6 +13,7 @@ type Listener = () => void
 
 export class SaleTracker {
   private touchedAt: number | null = null
+  private lastActivityAt: number | null = null
   private idleListeners: Listener[] = []
 
   constructor(private now: () => number = Date.now) {}
@@ -29,12 +30,24 @@ export class SaleTracker {
   /** Mark in progress (or refresh the heartbeat). */
   begin(): void {
     this.touchedAt = this.now()
+    this.lastActivityAt = this.touchedAt
   }
 
   end(): void {
     const was = this.touchedAt !== null
     this.touchedAt = null
+    if (was) this.lastActivityAt = this.now()
     if (was) this.fireIdle()
+  }
+
+  /**
+   * Milliseconds since a sale was last open or touched, or null if none has happened this
+   * session. Used by the updater's after-hours install (needs 30 quiet minutes).
+   */
+  idleForMs(): number | null {
+    if (this.isInProgress()) return 0
+    if (this.lastActivityAt === null) return null
+    return this.now() - this.lastActivityAt
   }
 
   /** Called whenever a sale ends (used to run a deferred license check). */

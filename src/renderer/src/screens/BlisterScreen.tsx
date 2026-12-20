@@ -15,11 +15,6 @@ function formatDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString()
 }
 
-function todayStr(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 type BlisterSubTab = 'database' | 'dashboard'
 
 export function BlisterScreen(): React.JSX.Element {
@@ -285,16 +280,14 @@ function BlisterDatabaseTab(): React.JSX.Element {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[var(--muted-foreground)]">Frequency</label>
-              <select
-                value={frequency}
-                onChange={(e) => setFrequency(e.target.value as BlisterFrequency)}
+              <label className="mb-1 block text-xs text-[var(--muted-foreground)]">Interval (days)</label>
+              <input
+                type="number"
+                min="1"
+                value={intervalDays}
+                onChange={(e) => setIntervalDays(e.target.value)}
                 className="input"
-              >
-                <option value="WEEKLY">Weekly</option>
-                <option value="BIWEEKLY">Bi-weekly</option>
-                <option value="MONTHLY">Monthly</option>
-              </select>
+              />
             </div>
 
             <div>
@@ -305,11 +298,11 @@ function BlisterDatabaseTab(): React.JSX.Element {
                 onChange={(e) => setDueDate(e.target.value)}
                 className="input"
               />
-              {prepDatePreview && (
-                <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">
-                  Prep date auto-set to {prepDatePreview} (7 days before due).
+              {autoCalcPreview.map((note) => (
+                <p key={note} className="mt-1 text-[11px] text-[var(--muted-foreground)]">
+                  {note}
                 </p>
-              )}
+              ))}
             </div>
 
             <div>
@@ -395,7 +388,7 @@ function BlisterDatabaseTab(): React.JSX.Element {
                 <thead>
                   <tr className="border-b border-[var(--border)] text-left text-[var(--muted-foreground)]">
                     <th className="py-2 pr-3 font-medium">Patient Name</th>
-                    <th className="py-2 pr-3 font-medium">Frequency</th>
+                    <th className="py-2 pr-3 font-medium">Interval</th>
                     <th className="py-2 pr-3 font-medium">Prep Date</th>
                     <th className="py-2 pr-3 font-medium">Due Date</th>
                     <th className="py-2 pr-3 font-medium">Pickup Date</th>
@@ -417,7 +410,7 @@ function BlisterDatabaseTab(): React.JSX.Element {
                       <td className="py-3 pr-3 font-medium text-[var(--foreground)]">
                         {pack.customer.firstName} {pack.customer.lastName}
                       </td>
-                      <td className="py-3 pr-3">{FREQUENCY_LABEL[pack.frequency]}</td>
+                      <td className="py-3 pr-3">{pack.intervalDays}d</td>
                       <td className="py-3 pr-3 tabular-nums">{formatDate(pack.prepDate)}</td>
                       <td className="py-3 pr-3 tabular-nums">{formatDate(pack.dueDate)}</td>
                       <td className="py-3 pr-3 tabular-nums">{formatDate(pack.pickupDate)}</td>
@@ -591,7 +584,7 @@ function BlisterDashboardTab(): React.JSX.Element {
                 <thead>
                   <tr className="border-b border-[var(--border)] text-left text-[var(--muted-foreground)]">
                     <th className="py-2 pr-3 font-medium">Patient Name</th>
-                    <th className="py-2 pr-3 font-medium">Frequency</th>
+                    <th className="py-2 pr-3 font-medium">Interval</th>
                     <th className="py-2 pr-3 font-medium">Prep Date</th>
                     <th className="py-2 pr-3 font-medium">Due Date</th>
                     <th className="py-2 pr-3 font-medium">Pickup Date</th>
@@ -609,7 +602,7 @@ function BlisterDashboardTab(): React.JSX.Element {
                       <td className="py-3 pr-3 font-medium text-[var(--foreground)]">
                         {pack.customer.firstName} {pack.customer.lastName}
                       </td>
-                      <td className="py-3 pr-3">{FREQUENCY_LABEL[pack.frequency]}</td>
+                      <td className="py-3 pr-3">{pack.intervalDays}d</td>
                       <td className="py-3 pr-3 tabular-nums">{formatDate(pack.prepDate)}</td>
                       <td className="py-3 pr-3 tabular-nums">{formatDate(pack.dueDate)}</td>
                       <td className="py-3 pr-3 tabular-nums">{formatDate(pack.pickupDate)}</td>

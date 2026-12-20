@@ -1,0 +1,48 @@
+name: Build check
+
+# Builds the Windows installer on every pull request (without publishing) so a broken
+# build is caught before anyone tags a release.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build app
+        run: npx electron-vite build
+
+      - name: Build installer (not published)
+        run: npx electron-builder --win --publish never
+
+      - name: Upload installer for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: |
+            dist/*-setup.exe
+            dist/*.blockmap
+            dist/*.yml
+          retention-days: 7

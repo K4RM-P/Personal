@@ -8,8 +8,7 @@ import { getLogDir } from '../logging/logger'
 import { resolveDbFilePath } from '../backup/dbPath'
 import { getLastBackupLog } from '../backup/backupService'
 import { getPrinterConfig } from '../db/queries/settingsQueries'
-import { getPaymentConfigView } from '../payment/paymentConfig'
-import { getActiveProvider } from '../payment/paymentService'
+import { getTerminalConfigDTO, terminalTest } from '../payment/terminalService'
 import { getLicenseService } from '../license/licenseRuntime'
 import { scrubDiagnostics } from './scrubDiagnostics'
 
@@ -66,18 +65,15 @@ export async function collectScrubbedDiagnostics(
 ): Promise<{ diagnostics: SupportDiagnostics; redactions: number }> {
   const lic = getLicenseService()?.getStatus()
   const printer = await getPrinterConfig(db).catch(() => null)
-  const payCfg = await getPaymentConfigView(db).catch(() => null)
+  const payCfg = await getTerminalConfigDTO(db).catch(() => null)
   let payment: SupportDiagnostics['hardware']['paymentTerminal'] = {
     provider: payCfg?.provider ?? 'unknown',
     environment: payCfg?.environment ?? 'unknown',
     connected: false
   }
   try {
-    const reader = await withTimeout(
-      getActiveProvider(db).then((p) => p.getReaderStatus()),
-      3000,
-      null
-    )
+    const reader =
+      payCfg && payCfg.provider !== 'manual' ? await withTimeout(terminalTest(db), 3000, null) : null
     if (reader) payment = { ...payment, connected: reader.connected, message: reader.message }
   } catch (err) {
     payment = { ...payment, message: (err as Error).message }

@@ -1,0 +1,107 @@
+name: Release
+
+# Tag a version (see RELEASING.md) and this builds the Windows installer and publishes it to
+# GitHub Releases. Installed copies of Vantis then update themselves from that release.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + tags, needed for release notes
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Check tag matches package.json version
+        shell: bash
+        run: |
+          pkg="v$(node -p "require('./package.json').version")"
+          if [ "$pkg" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match package.json version ${pkg}. Use 'npm version' to tag." >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build app
+        run: npx electron-vite build
+
+      # The end-to-end test update feed is only ever compiled in when
+      # MAIN_VITE_E2E_UPDATE_URL is set (never here). Prove it is not in this bundle.
+      - name: Verify no test-only update feed in the bundle
+        shell: bash
+        run: |
+          if grep -rq "e2e-update-feed" out/main; then
+            echo "Test-only update feed found in a release build." >&2
+            exit 1
+          fi
+
+      - name: Prepare release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Auto-generated from commits/PRs since the previous tag, then the optional hand-written file.
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="${GITHUB_REF_NAME}" --jq .body > release-notes.md || echo "Automated release" > release-notes.md
+          if [ -f RELEASE_NOTES.md ]; then
+            { cat RELEASE_NOTES.md; echo; echo "---"; echo; cat release-notes.md; } > release-notes.combined.md
+            mv release-notes.combined.md release-notes.md
+          fi
+          cat release-notes.md
+
+      # Signing is OFF today (unsigned builds). When a certificate exists, follow
+      # docs/CODE_SIGNING.md: add the secrets, then uncomment the two CSC_ lines below.
+      - name: Build installer and publish to GitHub Releases
+        shell: bash
+        run: |
+          # A tag with a hyphen (v1.4.0-beta.1) is published as a GitHub prerelease.
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then export EP_PRE_RELEASE=true; fi
+          npx electron-builder --win --publish always -c.releaseInfo.releaseNotesFile=release-notes.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # CSC_LINK: ${{ secrets.CSC_LINK }}
+          # CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+
+      - name: Set release notes on the GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "${GITHUB_REF_NAME}" --notes-file release-notes.md
+
+      - name: Verify release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          assets="$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name')"
+          echo "$assets"
+          echo "$assets" | grep -q '\.exe$'      || { echo "missing .exe" >&2; exit 1; }
+          echo "$assets" | grep -q '\.blockmap$' || { echo "missing .blockmap" >&2; exit 1; }
+          # latest.yml for stable tags; beta.yml (etc.) for prerelease channels.
+          echo "$assets" | grep -qE '^(latest|[a-z]+)\.yml$' || { echo "missing update manifest (.yml)" >&2; exit 1; }

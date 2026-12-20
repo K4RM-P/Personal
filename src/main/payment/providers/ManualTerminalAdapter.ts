@@ -29,7 +29,11 @@ export class ManualTerminalAdapter implements PaymentProvider {
     // Nothing to connect to — the terminal is entirely external.
   }
 
-  async charge(amountCents: number, orderRef: string, options?: ChargeOptions): Promise<ChargeResult> {
+  async charge(
+    amountCents: number,
+    orderRef: string,
+    options?: ChargeOptions
+  ): Promise<ChargeResult> {
     if (amountCents <= 0) {
       return { status: 'error', amountCents, message: 'Amount must be greater than zero' }
     }

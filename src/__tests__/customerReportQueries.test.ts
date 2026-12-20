@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createCustomer, saveCreditSettings } from '../main/db/queries/customerQueries'
 import { createTransaction } from '../main/db/queries/posQueries'
+import { localDateString } from '../main/db/queries/reportQueries'
 import {
   getCustomerActivityReport,
   getCustomerDebtReport,
@@ -73,8 +74,10 @@ describe('customer reports — activity and debt-age warnings', () => {
 
     const from = new Date(inRange)
     from.setDate(from.getDate() - 1)
-    const fromStr = from.toISOString().slice(0, 10)
-    const toStr = inRange.toISOString().slice(0, 10)
+    // Reports bucket by LOCAL calendar day, so the range must be built from local dates too
+    // (a UTC slice is a day off for several hours every evening/morning).
+    const fromStr = localDateString(from)
+    const toStr = localDateString(inRange)
 
     const report = await getCustomerActivityReport(db, fromStr, toStr, 25)
     const row = report.find((r) => r.customerId === c.id)

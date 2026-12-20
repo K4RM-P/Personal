@@ -95,11 +95,36 @@ export async function processRefund(db: PrismaClient, input: ProcessRefundInput)
     throw new Error('Refund amount must be a positive integer number of cents.')
   }
 
+  // Terminal-driven card refunds happen BEFORE the DB transaction: they wait on the customer
+  // (Interac refunds are card-present) and must never hold a SQLite write lock.
+  let terminalRefund: { refundedCents: number; refundIds: string[]; error?: string } | null = null
+  if (input.type === 'CARD') {
+    const pre = await db.transaction.findUniqueOrThrow({
+      where: { id: input.transactionId },
+      include: { refunds: true, tenders: true }
+    })
+    const attemptIds = pre.tenders
+      .filter((t) => t.method === 'CARD' && t.paymentAttemptId)
+      .sort((a, b) => a.sequence - b.sequence)
+      .map((t) => t.paymentAttemptId as number)
+    if (attemptIds.length > 0) {
+      const already = pre.refunds.reduce((sum, r) => sum + r.amountCents, 0)
+      if (pre.status === 'VOIDED') throw new Error('This sale was voided and cannot be refunded.')
+      if (input.amountCents > pre.totalCents - already)
+        throw new Error('Refund amount exceeds the remaining refundable balance.')
+      const { refundSaleCardTenders } = await import('../../payment/terminalService')
+      terminalRefund = await refundSaleCardTenders(db, attemptIds, input.amountCents, input.reason)
+      if (terminalRefund.refundedCents === 0) throw new Error(terminalRefund.error || 'Card refund was not approved.')
+    }
+  }
+
   return db.$transaction(async (tx) => {
     const sale = await tx.transaction.findUniqueOrThrow({
       where: { id: input.transactionId },
       include: { refunds: true }
     })
+    // A partially completed terminal refund is recorded for exactly what the terminal refunded.
+    if (terminalRefund) input = { ...input, amountCents: terminalRefund.refundedCents }
     if (sale.status === 'VOIDED') throw new Error('This sale was voided and cannot be refunded.')
 
     const alreadyRefundedCents = sale.refunds.reduce((sum, r) => sum + r.amountCents, 0)
@@ -113,7 +138,9 @@ export async function processRefund(db: PrismaClient, input: ProcessRefundInput)
     let providerRefundId: string | undefined
     let tabCustomerId: number | undefined
 
-    if (input.type === 'CARD') {
+    if (input.type === 'CARD' && terminalRefund) {
+      providerRefundId = terminalRefund.refundIds.join(',') || undefined
+    } else if (input.type === 'CARD') {
       if (!sale.processorTransactionId) throw new Error('This sale has no card charge on file to reverse.')
       const provider = await getActiveProvider(db)
       const result = await provider.refund(sale.processorTransactionId, input.amountCents)
@@ -137,7 +164,10 @@ export async function processRefund(db: PrismaClient, input: ProcessRefundInput)
         transactionId: sale.id,
         type: input.type,
         amountCents: input.amountCents,
-        reason: input.reason?.trim() || null,
+        reason:
+          [input.reason?.trim(), terminalRefund?.error ? `(terminal refund stopped early: ${terminalRefund.error})` : '']
+            .filter(Boolean)
+            .join(' ') || null,
         customerEmail: input.type === 'E_TRANSFER' ? input.customerEmail?.trim() : null,
         providerRefundId,
         refundedByUserId: input.refundedByUserId,

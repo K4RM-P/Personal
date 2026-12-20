@@ -11,6 +11,11 @@ export interface ReceiptTemplateOptions {
   transaction: TransactionWithItems
   storeInfo?: StoreInfo
   rxFooter?: string
+  /**
+   * 'full' prints the provider-returned card section (brand, entry method, auth code, AID, terminal).
+   * 'minimal' is used when the terminal prints its own receipt and the pharmacy has not turned the duplicate on.
+   */
+  cardDetails?: 'full' | 'minimal'
 }
 
 function escapeHtml(value: string): string {
@@ -47,6 +52,20 @@ function buildLineItemsHtml(transaction: TransactionWithItems): string {
     .join('')
 }
 
+/** Provider-returned fields only. Never a card number: the POS does not hold one. */
+function cardDetailLines(t: DBTransactionTender): string {
+  if (t.method !== 'CARD') return ''
+  const bits: string[] = []
+  const brand = [t.cardBrand, t.entryMethod ? `(${t.entryMethod})` : ''].filter(Boolean).join(' ')
+  if (brand) bits.push(brand)
+  if (t.authCode) bits.push(`Auth ${t.authCode}`)
+  if (t.emvAid) bits.push(`AID ${t.emvAid}`)
+  if (t.emvAppLabel) bits.push(t.emvAppLabel)
+  if (t.terminalId) bits.push(`Terminal ${t.terminalId}`)
+  if (bits.length === 0) return ''
+  return `<div style="font-size:0.85em;opacity:0.85">${escapeHtml(bits.join(' | '))}</div>`
+}
+
 /** Human label for one TransactionTender row, e.g. "Card (Credit) •••• 4242". */
 function tenderLineLabel(tender: DBTransactionTender): string {
   switch (tender.method) {
@@ -69,7 +88,7 @@ function tenderLineLabel(tender: DBTransactionTender): string {
  * `Tender: X` row. Falls back to the legacy single-line summary for historical
  * transactions with no `tenders` relation loaded/populated.
  */
-function buildTenderLinesHtml(transaction: TransactionWithItems): string {
+function buildTenderLinesHtml(transaction: TransactionWithItems, cardDetails: 'full' | 'minimal' = 'full'): string {
   const tenders = transaction.tenders
   if (transaction.tenderType === 'NONE') return '<div>No Payment Required</div>'
   if (!tenders || tenders.length === 0) {
@@ -78,7 +97,10 @@ function buildTenderLinesHtml(transaction: TransactionWithItems): string {
   const rows = tenders
     .slice()
     .sort((a, b) => a.sequence - b.sequence)
-    .map((t) => `<div>${escapeHtml(tenderLineLabel(t))}: ${formatCurrency(t.amountCents)}</div>`)
+    .map(
+      (t) =>
+        `<div>${escapeHtml(tenderLineLabel(t))}: ${formatCurrency(t.amountCents)}</div>${cardDetails === 'full' ? cardDetailLines(t) : ''}`
+    )
     .join('')
   return rows
 }
@@ -114,13 +136,14 @@ export function buildReceiptHtml(options: ReceiptTemplateOptions): string {
     return buildCustomReceiptHtml(transaction, store, options.rxFooter)
   }
 
-  return buildDefaultReceiptHtml(transaction, store, options.rxFooter)
+  return buildDefaultReceiptHtml(transaction, store, options.rxFooter, options.cardDetails)
 }
 
 function buildDefaultReceiptHtml(
   transaction: TransactionWithItems,
   store: StoreInfo,
-  rxFooterText?: string
+  rxFooterText?: string,
+  cardDetails: 'full' | 'minimal' = 'full'
 ): string {
   const dateStr = new Date(transaction.createdAt).toLocaleString()
   const lineItems = buildLineItemsHtml(transaction)
@@ -165,7 +188,7 @@ function buildDefaultReceiptHtml(
   <div class="divider"></div>
   <div>Receipt: #${escapeHtml(transaction.receiptNumber)}</div>
   <div>Date: ${escapeHtml(dateStr)}</div>
-  ${buildTenderLinesHtml(transaction)}
+  ${buildTenderLinesHtml(transaction, cardDetails)}
   <div class="divider"></div>
   <table>
     ${lineItems}

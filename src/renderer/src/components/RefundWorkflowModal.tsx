@@ -52,6 +52,14 @@ export function RefundWorkflowModal({
   const [processing, setProcessing] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null)
+  // Live terminal status while a card refund is on the reader (e.g. Interac: customer must tap or insert their card).
+  const [terminalMsg, setTerminalMsg] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    if (!window.api?.terminal?.onStatus) return
+    return window.api.terminal.onStatus((e) => {
+      if (e.kind === 'REFUND') setTerminalMsg(e.cardPresentPrompt ? 'Ask the customer to tap or insert their card on the terminal.' : e.message)
+    })
+  }, [])
 
   React.useEffect(() => {
     void (async () => {
@@ -129,6 +137,7 @@ export function RefundWorkflowModal({
     if (!sale) return
     setProcessing(true)
     setError(null)
+    setTerminalMsg(null)
     try {
       const result = await window.api.refund.process({
         transactionId: sale.id,
@@ -359,7 +368,12 @@ export function RefundWorkflowModal({
   }
 
   // ---------------------------------------------------------------- Type-specific confirmation forms
-  const errorBanner = error && <Alert variant="error">{error}</Alert>
+  const errorBanner = (
+    <>
+      {processing && terminalMsg && <Alert variant="pending">{terminalMsg}</Alert>}
+      {error && <Alert variant="error">{error}</Alert>}
+    </>
+  )
   const reasonField = (
     <div>
       <label className="mb-1 block text-xs text-[var(--muted-foreground)]">

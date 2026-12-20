@@ -63,6 +63,21 @@ export const IPC = {
   PAYMENT_REFUND: 'payment:refund',
   PAYMENT_VOID: 'payment:void',
   PAYMENT_GET_READER_STATUS: 'payment:getReaderStatus',
+  TERMINAL_CHARGE: 'terminal:charge',
+  TERMINAL_CANCEL: 'terminal:cancel',
+  TERMINAL_RESOLVE: 'terminal:resolve',
+  TERMINAL_MANUAL_RESOLVE: 'terminal:manualResolve',
+  TERMINAL_UNRESOLVED: 'terminal:unresolved',
+  TERMINAL_REFUND: 'terminal:refund',
+  TERMINAL_VOID: 'terminal:void',
+  TERMINAL_REVERSE: 'terminal:reverse',
+  TERMINAL_PAIR: 'terminal:pair',
+  TERMINAL_TEST: 'terminal:test',
+  TERMINAL_GET_CONFIG: 'terminal:getConfig',
+  TERMINAL_SAVE_CONFIG: 'terminal:saveConfig',
+  TERMINAL_OAUTH_CONNECT: 'terminal:oauthConnect',
+  TERMINAL_OAUTH_CHECK: 'terminal:oauthCheck',
+  TERMINAL_STATUS_EVENT: 'terminal:status',
 
   // McKesson Catalogue Channels
   CATALOG_PICK_FILE: 'catalog:pickFile',
@@ -188,6 +203,10 @@ export const IPC = {
   UPDATE_INSTALL_NOW: 'update:installNow',
   UPDATE_GET_STATUS: 'update:getStatus',
   UPDATE_STATUS_CHANGED: 'update:statusChanged',
+  UPDATE_GET_OVERVIEW: 'update:getOverview',
+  UPDATE_SET_SETTINGS: 'update:setSettings',
+  UPDATE_TAKE_TOAST: 'update:takeToast',
+  APP_GET_VERSION: 'app:getVersion',
 
   // Customer-facing display (second screen)
   CUSTOMER_DISPLAY_PUSH: 'customer-display:push',

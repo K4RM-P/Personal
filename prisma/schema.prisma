@@ -413,6 +413,14 @@ model TransactionTender {
   surchargeCents         Int?
   processorTransactionId String?
   cardLastFour           String?
+  /// Provider-returned receipt fields (no PAN, no track data). See PaymentAttempt.
+  cardBrand       String?
+  entryMethod     String?
+  authCode        String?
+  emvAid          String?
+  emvAppLabel     String?
+  terminalId      String?
+  paymentAttemptId Int?
 
   // E_TRANSFER-specific
   eTransferEmail     String?
@@ -586,4 +594,66 @@ model CustomerDisplaySlide {
   updatedAt       DateTime @updatedAt
 
   @@index([sortOrder])
+}
+
+/// One request sent to a card terminal (charge, refund or void). Persisted BEFORE the request
+/// is sent, and on every state transition, so an app crash mid-transaction can be recovered by
+/// asking the provider. See src/main/payment/core/engine.ts. No card data lives here, only what
+/// providers return for receipts and reconciliation.
+model PaymentAttempt {
+  id               Int      @id @default(autoincrement())
+  idempotencyKey   String   @unique
+  kind             String // CHARGE | REFUND | VOID
+  provider         String
+  terminalId       String?
+  registerId       String
+  orderRef         String
+  amountCents      Int
+  surchargeCents   Int      @default(0)
+  /// What the cashier picked (CREDIT | DEBIT). Compared with the provider-reported card kind.
+  expectedCardType String?
+  /// PENDING | APPROVED | DECLINED | CANCELLED | UNKNOWN | VOIDED | REFUNDED
+  state            String
+  /// Id used to poll/cancel the in-flight request at the provider (checkout id, PaymentIntent id ...).
+  requestRef       String?
+  /// Id used to refund/void later.
+  providerTxnId    String?
+  parentAttemptId  Int?
+  refundedCents    Int      @default(0)
+  cardPresent      Boolean  @default(false)
+  cancelRequested  Boolean  @default(false)
+  cardBrand        String?
+  cardLast4        String?
+  /// CREDIT | DEBIT | INTERAC | UNKNOWN as reported by the provider.
+  cardKind         String?
+  entryMethod      String?
+  authCode         String?
+  emvAid           String?
+  emvAppLabel      String?
+  emvJson          String?
+  failureReason    String?
+  /// Set when a manager manually resolved an UNKNOWN attempt.
+  manualResolutionNote String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  completedAt      DateTime?
+  events           PaymentAttemptEvent[]
+
+  @@index([registerId, state])
+  @@index([parentAttemptId])
+  @@index([orderRef])
+}
+
+model PaymentAttemptEvent {
+  id          Int            @id @default(autoincrement())
+  attemptId   Int
+  attempt     PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  fromState   String?
+  toState     String
+  note        String?
+  /// Scrubbed raw provider response (see core/scrub.ts).
+  rawJson     String?
+  at          DateTime       @default(now())
+
+  @@index([attemptId])
 }

@@ -11,6 +11,10 @@ import { CustomProductModal } from '../components/CustomProductModal'
 import { BlisterDispenseModal } from '../components/BlisterDispenseModal'
 import { CustomerSearchPanel } from '../components/CustomerSearchPanel'
 import { BringInBalanceModal } from '../components/BringInBalanceModal'
+import { TerminalWaitPanel } from '../components/TerminalWaitPanel'
+import { UnknownPaymentModal } from '../components/UnknownPaymentModal'
+import { useCurrentUser } from '../context/CurrentUserContext'
+import type { AttemptDTO, Capabilities } from '@shared/terminalTypes'
 import { RefundsScreen } from './RefundsScreen'
 import { formatCurrency } from '@shared/formatCurrency'
 import type {
@@ -68,6 +72,14 @@ type TenderLine = {
   surchargeCents?: number
   processorTransactionId?: string
   cardLastFour?: string
+  /** Terminal-driven card lines: the persisted payment attempt that the provider approved. */
+  paymentAttemptId?: number
+  cardBrand?: string
+  entryMethod?: string
+  authCode?: string
+  emvAid?: string
+  emvAppLabel?: string
+  terminalId?: string
   eTransferEmail?: string
   eTransferConfirmed?: boolean
 }
@@ -135,6 +147,19 @@ export function CheckoutScreen(): React.JSX.Element {
     cardType: 'DEBIT' | 'CREDIT'
   } | null>(null)
   const [manualReference, setManualReference] = React.useState('')
+  const { user: currentUser } = useCurrentUser()
+  const [terminalCaps, setTerminalCaps] = React.useState<Capabilities | null>(null)
+  // One idempotency key per card line attempt, reused on every retry of that same line so a
+  // retry can never create a second charge. Cleared only once the line is approved or definitively not charged.
+  const cardKeyRef = React.useRef<string | null>(null)
+  const [terminalWait, setTerminalWait] = React.useState<{
+    key: string
+    amountCents: number
+    message: string
+    cancelling: boolean
+  } | null>(null)
+  const [unknownAttempt, setUnknownAttempt] = React.useState<AttemptDTO | null>(null)
+  const [surchargeNotice, setSurchargeNotice] = React.useState<string | null>(null)
   const [showRefunds, setShowRefunds] = React.useState(false)
   const [showPayModal, setShowPayModal] = React.useState(false)
   const [customProductMode, setCustomProductMode] = React.useState<'RX' | 'NONRX' | null>(null)
@@ -266,12 +291,34 @@ export function CheckoutScreen(): React.JSX.Element {
         if (window.api?.settings?.getPayment) {
           const cfg = await window.api.settings.getPayment()
           setPaymentInteractionMode(cfg.interactionMode)
+          setTerminalCaps(cfg.capabilities)
         }
       } catch (err) {
         console.error('Failed to load payment interaction mode:', err)
       }
     }
     void loadPaymentMode()
+  }, [])
+
+  React.useEffect(() => {
+    if (!window.api?.terminal?.onStatus) return
+    return window.api.terminal.onStatus((e) => {
+      setTerminalWait((w) =>
+        w && w.key === e.idempotencyKey ? { ...w, message: e.message, cancelling: e.phase === 'cancelling' } : w
+      )
+    })
+  }, [])
+
+  // On opening checkout: any card payment still unresolved from an earlier crash/restart must be settled first.
+  React.useEffect(() => {
+    void (async () => {
+      try {
+        const rows = await window.api?.terminal?.unresolved?.()
+        if (rows && rows.length > 0) setUnknownAttempt(rows[0])
+      } catch {
+        /* best-effort: the engine still blocks new card payments */
+      }
+    })()
   }, [])
 
   // ---- Customer-facing display (second screen) ----------------------------
@@ -722,6 +769,99 @@ export function CheckoutScreen(): React.JSX.Element {
     }
   }
 
+  /** Terminal-driven card charge: the PaymentEngine persists the attempt, sends it, polls, and recovers unknown results.
+   *  A tender line is only added when the provider confirmed approval. */
+  const performTerminalCharge = async (
+    orderRef: string,
+    chargeCents: number,
+    lineSurchargeCents: number,
+    cardTypeForLine: 'DEBIT' | 'CREDIT'
+  ): Promise<void> => {
+    const key = cardKeyRef.current ?? (cardKeyRef.current = crypto.randomUUID().replace(/-/g, ''))
+    setCardProcessing(true)
+    setTerminalWait({ key, amountCents: chargeCents, message: 'Sending to the terminal...', cancelling: false })
+    try {
+      const o = await window.api.terminal.charge({
+        idempotencyKey: key,
+        orderRef,
+        amountCents: chargeCents,
+        surchargeCents: lineSurchargeCents,
+        expectedCardType: cardTypeForLine
+      })
+      setTerminalWait(null)
+      if (o.status === 'APPROVED' && o.attempt) {
+        const a = o.attempt
+        const adjusted = Boolean(o.surcharge)
+        cardKeyRef.current = null
+        cardOrderRefRef.current = null
+        if (o.surcharge) setSurchargeNotice(o.surcharge.message)
+        addLine({
+          id: crypto.randomUUID(),
+          method: 'CARD',
+          amountCents: o.effectiveAmountCents ?? chargeCents,
+          cardType: adjusted ? 'DEBIT' : cardTypeForLine,
+          surchargeCents: adjusted ? 0 : lineSurchargeCents,
+          processorTransactionId: a.providerTxnId ?? `attempt-${a.id}`,
+          cardLastFour: a.cardLast4 ?? undefined,
+          paymentAttemptId: a.id,
+          cardBrand: a.cardBrand ?? undefined,
+          entryMethod: a.entryMethod ?? undefined,
+          authCode: a.authCode ?? undefined,
+          emvAid: a.emvAid ?? undefined,
+          emvAppLabel: a.emvAppLabel ?? undefined,
+          terminalId: a.terminalId ?? undefined
+        })
+      } else if (o.status === 'UNKNOWN' || o.status === 'BLOCKED') {
+        // Keep the key: the recovery screen resolves it by asking the provider, never by re-sending.
+        if (o.attempt) setUnknownAttempt(o.attempt)
+        else setFailedLineNotice({ method: 'Card', amountCents: chargeCents, reason: o.message })
+        backToTenderList()
+      } else {
+        // DECLINED / CANCELLED / ERROR: provider confirmed nothing was charged. A retry is a new payment attempt.
+        cardKeyRef.current = null
+        cardOrderRefRef.current = null
+        setFailedLineNotice({ method: 'Card', amountCents: chargeCents, reason: o.message })
+        backToTenderList()
+      }
+    } catch (err) {
+      setTerminalWait(null)
+      // Unexpected: the key is KEPT so a retry resolves the same payment instead of creating a new one.
+      setFailedLineNotice({ method: 'Card', amountCents: chargeCents, reason: friendlyErrorMessage(err, 'Payment status unknown') })
+      backToTenderList()
+    } finally {
+      setCardProcessing(false)
+    }
+  }
+
+  const cancelTerminalPayment = async (): Promise<void> => {
+    if (!terminalWait) return
+    setTerminalWait({ ...terminalWait, cancelling: true, message: 'Cancelling...' })
+    const r = await window.api.terminal.cancel(terminalWait.key)
+    if (!r.ok) setTerminalWait((w) => (w ? { ...w, cancelling: false, message: r.message } : w))
+  }
+
+  const applyRecoveredAttempt = (a: AttemptDTO): void => {
+    setUnknownAttempt(null)
+    cardKeyRef.current = null
+    cardOrderRefRef.current = null
+    addLine({
+      id: crypto.randomUUID(),
+      method: 'CARD',
+      amountCents: a.amountCents - a.refundedCents,
+      cardType: a.surchargeCents > 0 && a.refundedCents === 0 ? 'CREDIT' : 'DEBIT',
+      surchargeCents: a.refundedCents === 0 ? a.surchargeCents : 0,
+      processorTransactionId: a.providerTxnId ?? `attempt-${a.id}`,
+      cardLastFour: a.cardLast4 ?? undefined,
+      paymentAttemptId: a.id,
+      cardBrand: a.cardBrand ?? undefined,
+      entryMethod: a.entryMethod ?? undefined,
+      authCode: a.authCode ?? undefined,
+      emvAid: a.emvAid ?? undefined,
+      emvAppLabel: a.emvAppLabel ?? undefined,
+      terminalId: a.terminalId ?? undefined
+    })
+  }
+
   const startCardLineCharge = async (): Promise<void> => {
     if (!cardType || cardProcessing) return
     if (lineAmountCents <= 0 || lineAmountCents > remainingCents) return
@@ -746,8 +886,8 @@ export function CheckoutScreen(): React.JSX.Element {
       return
     }
     setPaymentState('awaiting')
-    setPaymentMessage('Waiting for terminal response…')
-    await performCardCharge(orderRef, chargeCents, lineSurchargeCents, cardType)
+    setPaymentMessage(null)
+    await performTerminalCharge(orderRef, chargeCents, lineSurchargeCents, cardType)
   }
 
   const confirmManualCardOutcome = async (outcome: 'approved' | 'declined'): Promise<void> => {
@@ -790,7 +930,13 @@ export function CheckoutScreen(): React.JSX.Element {
       ) {
         return
       }
-      if (line.method === 'CARD' && line.processorTransactionId && window.api?.payment?.refund) {
+      if (line.method === 'CARD' && line.paymentAttemptId) {
+        const r = await window.api.terminal.reverse(line.paymentAttemptId)
+        if (r.status !== 'APPROVED') {
+          setScanFeedback({ type: 'error', message: r.message || 'Could not reverse the card charge. Check the terminal.' })
+          return
+        }
+      } else if (line.method === 'CARD' && line.processorTransactionId && window.api?.payment?.refund) {
         try {
           await window.api.payment.refund(line.processorTransactionId, line.amountCents)
         } catch (err) {
@@ -839,7 +985,10 @@ export function CheckoutScreen(): React.JSX.Element {
     setReversingCancel(true)
     try {
       for (const line of tenderLines) {
-        if (line.method === 'CARD' && line.processorTransactionId && window.api?.payment?.refund) {
+        if (line.method === 'CARD' && line.paymentAttemptId) {
+          const r = await window.api.terminal.reverse(line.paymentAttemptId)
+          if (r.status !== 'APPROVED') throw new Error(r.message || 'Could not reverse a card charge. Resolve it before leaving this sale.')
+        } else if (line.method === 'CARD' && line.processorTransactionId && window.api?.payment?.refund) {
           await window.api.payment.refund(line.processorTransactionId, line.amountCents)
         }
       }
@@ -891,6 +1040,13 @@ export function CheckoutScreen(): React.JSX.Element {
           surchargeCents: l.surchargeCents,
           processorTransactionId: l.processorTransactionId,
           cardLastFour: l.cardLastFour,
+          paymentAttemptId: l.paymentAttemptId,
+          cardBrand: l.cardBrand,
+          entryMethod: l.entryMethod,
+          authCode: l.authCode,
+          emvAid: l.emvAid,
+          emvAppLabel: l.emvAppLabel,
+          terminalId: l.terminalId,
           eTransferEmail: l.eTransferEmail,
           eTransferConfirmed: l.eTransferConfirmed
         })),
@@ -1641,6 +1797,15 @@ export function CheckoutScreen(): React.JSX.Element {
                   </span>
                 </div>
 
+                {surchargeNotice && (
+                  <div className="flex items-center justify-between rounded-[var(--radius)] border border-[var(--primary)]/40 bg-[var(--muted)] px-2 py-1.5 text-xs">
+                    <span>{surchargeNotice}</span>
+                    <button onClick={() => setSurchargeNotice(null)} aria-label="Dismiss">
+                      <X className="icon-3_5" />
+                    </button>
+                  </div>
+                )}
+
                 {failedLineNotice && (
                   <div className="flex items-center justify-between rounded-[var(--radius)] border border-[var(--error)]/40 bg-[var(--error-bg)] px-2 py-1.5 text-xs text-[var(--error)]">
                     <span>
@@ -2112,6 +2277,25 @@ export function CheckoutScreen(): React.JSX.Element {
             )}
           </Card>
         </div>
+      )}
+
+      {terminalWait && (
+        <TerminalWaitPanel
+          amountCents={terminalWait.amountCents}
+          message={terminalWait.message}
+          canCancel={terminalCaps?.supportsCancel ?? false}
+          cancelling={terminalWait.cancelling}
+          onCancel={() => void cancelTerminalPayment()}
+        />
+      )}
+      {unknownAttempt && (
+        <UnknownPaymentModal
+          attempt={unknownAttempt}
+          isManager={currentUser?.role === 'MANAGER'}
+          remainingCents={remainingCents}
+          onApplyApproved={applyRecoveredAttempt}
+          onClose={() => setUnknownAttempt(null)}
+        />
       )}
 
       {/* Manual/External Terminal prompt — the cashier keys the amount into their own

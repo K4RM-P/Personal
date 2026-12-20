@@ -405,7 +405,8 @@ export async function printReceipt(options: PrintReceiptOptions): Promise<PrintR
   const html = buildReceiptHtml({
     transaction: options.transaction,
     storeInfo: options.storeInfo,
-    rxFooter: options.rxFooter
+    rxFooter: options.rxFooter,
+    cardDetails: options.cardDetails
   })
   const buffer = buildNetworkReceiptBuffer(options)
   const config = options.printerConfig

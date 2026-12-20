@@ -7,6 +7,9 @@ import type { UpdateStatus } from '../../../shared/types'
  * Getting this order backwards (fetch-then-subscribe) is a real race: an event pushed
  * while the initial getStatus() call is still in flight would get silently overwritten
  * by that call's late-resolving (now stale) result.
+ *
+ * Manager-only: the main process rejects getStatus for anyone else, which leaves the
+ * status at 'idle', so cashiers never see update UI.
  */
 export function useUpdateStatus(): UpdateStatus {
   const [status, setStatus] = React.useState<UpdateStatus>({ state: 'idle' })

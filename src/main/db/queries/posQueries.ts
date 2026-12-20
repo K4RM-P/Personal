@@ -458,6 +458,28 @@ export async function createTransaction(
           'A card tender line must have a processor transaction id — it must be charged before being added.'
         )
       }
+      // Never record a card tender as paid unless the provider confirmed approval. Terminal-driven
+      // lines are verified against the persisted PaymentAttempt, not against what the renderer claims.
+      if (t.paymentAttemptId) {
+        const att = await db.paymentAttempt.findUnique({ where: { id: t.paymentAttemptId } })
+        if (!att || att.kind !== 'CHARGE' || att.state !== 'APPROVED') {
+          throw new Error('That card payment was not approved by the terminal, so it cannot be recorded as paid.')
+        }
+        const outstanding = att.failureReason?.startsWith('SURCHARGE_REFUND_OUTSTANDING:')
+          ? Number(att.failureReason.split(':')[1]) || 0
+          : 0
+        const net = att.amountCents - att.refundedCents
+        if (t.amountCents !== net && t.amountCents !== net - outstanding) {
+          throw new Error('The card tender amount does not match what the terminal approved.')
+        }
+        const already = await db.transactionTender.count({ where: { paymentAttemptId: att.id } })
+        if (already > 0) throw new Error('That card payment is already recorded on another sale.')
+      } else {
+        const provider = (await db.setting.findUnique({ where: { key: 'payment.provider' } }))?.value ?? ''
+        if (provider && provider !== 'manual' && provider !== 'mock') {
+          throw new Error('Card payments on this register must be approved by the terminal.')
+        }
+      }
       totalSurchargeCents += lineSurchargeCents
     } else if (t.surchargeCents) {
       throw new Error('Surcharge can only be applied to a card tender line.')
@@ -588,6 +610,13 @@ export async function createTransaction(
           surchargeCents: t.method === 'CARD' ? (t.surchargeCents ?? 0) : null,
           processorTransactionId: t.processorTransactionId ?? null,
           cardLastFour: t.cardLastFour ?? null,
+          cardBrand: t.cardBrand ?? null,
+          entryMethod: t.entryMethod ?? null,
+          authCode: t.authCode ?? null,
+          emvAid: t.emvAid ?? null,
+          emvAppLabel: t.emvAppLabel ?? null,
+          terminalId: t.terminalId ?? null,
+          paymentAttemptId: t.paymentAttemptId ?? null,
           eTransferEmail: t.method === 'E_TRANSFER' ? (t.eTransferEmail ?? null) : null,
           eTransferConfirmed: t.method === 'E_TRANSFER' ? (t.eTransferConfirmed ?? false) : null,
           customerId: t.method === 'PHARMACY_CREDIT' ? (payload.customerId ?? null) : null,
