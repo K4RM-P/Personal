@@ -135,16 +135,24 @@ export function registerOrderingHandlers(db: PrismaClient): void {
     (a, productId: number, flags: { isControlled?: boolean; dinOrderingAllowed?: boolean }) =>
       setProductOrderingFlags(db, a, productId, flags)
   )
-  mgr(IPC.ORD_PRODUCT_SEARCH, (_a, q: string) =>
-    db.product.findMany({
+  // Any signed-in user: cashiers search items to add "we're out of this" requests. No cost shown.
+  ipcMain.handle(IPC.ORD_PRODUCT_SEARCH, (_e, q: string) => {
+    anyActor()
+    const term = String(q ?? '').trim()
+    if (!term) return []
+    return db.product.findMany({
       where: {
         discontinued: false,
-        OR: [{ name: { contains: q } }, { sku: { contains: q } }, { barcode: { contains: q } }]
+        OR: [
+          { name: { contains: term } },
+          { sku: { contains: term } },
+          { barcode: { contains: term } }
+        ]
       },
-      select: { id: true, name: true, sku: true, barcode: true, costCents: true },
+      select: { id: true, name: true, sku: true, barcode: true },
       take: 30
     })
-  )
+  })
 
   // ---- rules
   mgr(IPC.ORD_RULES_LIST, (_a, f: RuleFilterDTO) => listRules(db, f))

@@ -704,9 +704,8 @@ const api = {
     ): Promise<void> => ipcRenderer.invoke(IPC.ORD_PRODUCT_FLAGS, productId, flags),
     searchProducts: (
       q: string
-    ): Promise<
-      { id: number; name: string; sku: string; barcode: string | null; costCents: number }[]
-    > => ipcRenderer.invoke(IPC.ORD_PRODUCT_SEARCH, q),
+    ): Promise<{ id: number; name: string; sku: string; barcode: string | null }[]> =>
+      ipcRenderer.invoke(IPC.ORD_PRODUCT_SEARCH, q),
     listRules: (f: RuleFilterDTO): Promise<RuleRowDTO[]> =>
       ipcRenderer.invoke(IPC.ORD_RULES_LIST, f),
     upsertRule: (r: {
