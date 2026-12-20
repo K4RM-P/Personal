@@ -104,7 +104,11 @@ function buildSampleProduct(
     nameOverridden: false,
     costOverridden: false,
     barcodeOverridden: false,
-    excludeFromCatalog: false
+    excludeFromCatalog: false,
+    isControlled: false,
+    dinOrderingAllowed: false,
+    stockZeroSince: null,
+    zeroStockDays: 0
   }
 }
 
