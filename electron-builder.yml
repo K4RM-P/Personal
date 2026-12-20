@@ -26,6 +26,8 @@ files:
       - '!*.md'
       - '!{dev.db,-R}'
       - '!**/*.tsbuildinfo'
+      # Stale local build output (electron-builder only auto-excludes the current output dir).
+      - '!{dist,release}/**/*'
   # electron-builder's dependency walker doesn't discover node_modules/.prisma
   # (Prisma's generated client, required dynamically, not a declared dependency),
   # so it has to be copied in as an explicit extra file set.
