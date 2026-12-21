@@ -21,6 +21,7 @@ import { LogoutConfirmModal } from './LogoutConfirmModal'
 import { UpdateBanner } from './UpdateBanner'
 import { LicenseBanner } from './LicenseBanner'
 import { OrderingNoticeToast } from './ordering/OrderingNoticeToast'
+import { DrawerFailureToast } from './NoSaleDrawer'
 import { PracticeBar } from './PracticeMode'
 import { useAppVersion } from '../hooks/useAppVersion'
 import { OPEN_REPORT_PROBLEM_EVENT } from './SupportHost'
@@ -216,6 +217,7 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
         )}
       </header>
 
+      <DrawerFailureToast />
       <LicenseBanner />
       <UpdateBanner />
       {user?.role === 'MANAGER' && <OrderingNoticeToast onReview={() => onTabChange('ordering')} />}
