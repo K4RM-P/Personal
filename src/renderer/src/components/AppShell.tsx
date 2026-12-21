@@ -12,7 +12,8 @@ import {
   X,
   LayoutGrid,
   LifeBuoy,
-  Truck
+  Truck,
+  CircleHelp
 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { useCurrentUser } from '../context/CurrentUserContext'
@@ -20,13 +21,14 @@ import { LogoutConfirmModal } from './LogoutConfirmModal'
 import { UpdateBanner } from './UpdateBanner'
 import { LicenseBanner } from './LicenseBanner'
 import { OrderingNoticeToast } from './ordering/OrderingNoticeToast'
+import { PracticeBar } from './PracticeMode'
 import { useAppVersion } from '../hooks/useAppVersion'
 import { OPEN_REPORT_PROBLEM_EVENT } from './SupportHost'
 import vantisLogo from '../assets/vantis-logo.png'
 import vantisIcon from '../assets/vantis-icon.png'
 
 export type NavTab =
-  'checkout' | 'products' | 'customers' | 'settings' | 'reports' | 'users' | 'sales' | 'blister' | 'ordering'
+  'checkout' | 'products' | 'customers' | 'settings' | 'reports' | 'users' | 'sales' | 'blister' | 'ordering' | 'help'
 
 interface AppShellProps {
   activeTab: NavTab
@@ -47,7 +49,8 @@ const allNavItems: { id: NavTab; label: string; icon: React.ElementType; manager
     { id: 'products', label: 'Products', icon: Package, managerOnly: true },
     { id: 'reports', label: 'Reports', icon: BarChart3, managerOnly: true },
     { id: 'settings', label: 'Settings', icon: Settings, managerOnly: true },
-    { id: 'users', label: 'Users', icon: UserCog, managerOnly: true }
+    { id: 'users', label: 'Users', icon: UserCog, managerOnly: true },
+    { id: 'help', label: 'Help', icon: CircleHelp, managerOnly: false }
   ]
 
 export function AppShell({ activeTab, onTabChange, children }: AppShellProps): React.JSX.Element {
@@ -109,6 +112,7 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
+      <PracticeBar />
       <header className="relative flex h-16 shrink-0 items-center gap-4 border-b border-[var(--border)] bg-[var(--card)] px-4 md:px-6">
         <div className="flex shrink-0 items-center border-r border-[var(--border)] pr-4">
           <img src={vantisIcon} alt="" className="h-9 w-9 sm:hidden" />

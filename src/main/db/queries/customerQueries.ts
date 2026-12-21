@@ -212,7 +212,7 @@ export async function getCustomerDebtBreakdown(
 
   type DebitRecord = {
     ledgerEntryId: number
-    type: 'SALE_CHARGE' | 'MANUAL_ADJUSTMENT'
+    type: 'SALE_CHARGE' | 'MANUAL_ADJUSTMENT' | 'OPENING_BALANCE'
     remainingCents: number
     createdAt: Date
     note: string | null
@@ -227,7 +227,11 @@ export async function getCustomerDebtBreakdown(
 
   for (const entry of ledgerEntries) {
     if (entry.amountCents < 0) {
-      if (entry.type === 'SALE_CHARGE' || entry.type === 'MANUAL_ADJUSTMENT') {
+      if (
+        entry.type === 'SALE_CHARGE' ||
+        entry.type === 'MANUAL_ADJUSTMENT' ||
+        entry.type === 'OPENING_BALANCE'
+      ) {
         let debitRemaining = -entry.amountCents
         if (creditBalance > 0) {
           const offset = Math.min(creditBalance, debitRemaining)
@@ -267,10 +271,10 @@ export async function getCustomerDebtBreakdown(
 
   const entries: DebtBreakdownEntry[] = []
   for (const debit of remaining) {
-    if (debit.type === 'MANUAL_ADJUSTMENT') {
+    if (debit.type !== 'SALE_CHARGE') {
       entries.push({
         ledgerEntryId: debit.ledgerEntryId,
-        type: 'MANUAL_ADJUSTMENT',
+        type: debit.type,
         amountCents: debit.remainingCents,
         createdAt: debit.createdAt,
         note: debit.note

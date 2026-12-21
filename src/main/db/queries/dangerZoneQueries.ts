@@ -24,6 +24,8 @@ export async function wipeAllData(db: PrismaClient): Promise<void> {
     db.pricingTier.deleteMany(),
     db.product.deleteMany(),
     db.customer.deleteMany(),
+    db.customerImportBatch.deleteMany(),
+    db.practiceSale.deleteMany(),
     db.catalogImportBatch.deleteMany(),
     db.user.deleteMany(),
     db.featureFlag.deleteMany(),

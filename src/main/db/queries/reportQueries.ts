@@ -891,7 +891,11 @@ export async function getCustomerDebtReport(db: PrismaClient): Promise<CustomerD
     const outstanding: { remainingCents: number; createdAt: Date }[] = []
     for (const entry of ledgerEntries) {
       if (entry.amountCents < 0) {
-        if (entry.type === 'SALE_CHARGE' || entry.type === 'MANUAL_ADJUSTMENT') {
+        if (
+          entry.type === 'SALE_CHARGE' ||
+          entry.type === 'MANUAL_ADJUSTMENT' ||
+          entry.type === 'OPENING_BALANCE'
+        ) {
           outstanding.push({ remainingCents: -entry.amountCents, createdAt: entry.createdAt })
         }
         continue
@@ -1140,7 +1144,8 @@ async function getDebtPayoffAttributedSales(
 
     for (const entry of ledgerEntries) {
       if (entry.amountCents < 0) {
-        if (entry.type === 'SALE_CHARGE') {
+        // An opening balance has no sale, but it is the oldest debt, so payments reach it first.
+        if (entry.type === 'SALE_CHARGE' || entry.type === 'OPENING_BALANCE') {
           let debitRemaining = -entry.amountCents
           if (creditBalance > 0) {
             const offset = Math.min(creditBalance, debitRemaining)

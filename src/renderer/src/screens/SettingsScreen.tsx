@@ -27,6 +27,8 @@ import { Switch } from '../components/ui/Switch'
 import { Alert } from '../components/ui/Alert'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import { DisplayDensityCard } from '../components/DisplayDensityCard'
+import { SetupSettingsCard } from '../components/SetupSettingsCard'
+import { PracticeToggle } from '../components/PracticeMode'
 
 function ModuleStatusBadge({ enabled }: { enabled?: boolean }): React.JSX.Element {
   const Icon = enabled ? CheckCircle2 : Circle
@@ -1151,6 +1153,39 @@ export function SettingsScreen() {
                   />
                 </div>
                 <div>
+                  <label className="mb-1 block text-xs text-[var(--muted-foreground)]">
+                    HST Number
+                  </label>
+                  <input
+                    type="text"
+                    value={storeInfo.hstNumber ?? ''}
+                    onChange={(e) => setStoreInfo((s) => ({ ...s, hstNumber: e.target.value }))}
+                    className="input"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--muted-foreground)]">
+                    Receipt Header
+                  </label>
+                  <input
+                    type="text"
+                    value={storeInfo.receiptHeader ?? ''}
+                    onChange={(e) => setStoreInfo((s) => ({ ...s, receiptHeader: e.target.value }))}
+                    className="input"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-[var(--muted-foreground)]">
+                    Receipt Footer
+                  </label>
+                  <input
+                    type="text"
+                    value={storeInfo.receiptFooter ?? ''}
+                    onChange={(e) => setStoreInfo((s) => ({ ...s, receiptFooter: e.target.value }))}
+                    className="input"
+                  />
+                </div>
+                <div>
                   <label className="mb-1 block text-xs text-[var(--muted-foreground)]">Email</label>
                   <input
                     type="email"
@@ -1551,6 +1586,15 @@ export function SettingsScreen() {
           )}
         </div>
       )}
+
+      {!trimmedQuery || 'practice setup again training'.includes(trimmedQuery) ? (
+        <div className="space-y-4">
+          <Card>
+            <PracticeToggle />
+          </Card>
+          <SetupSettingsCard />
+        </div>
+      ) : null}
 
       {/* Danger Zone — always shown at the very bottom, regardless of tier/search filtering. */}
       <div className="space-y-4">

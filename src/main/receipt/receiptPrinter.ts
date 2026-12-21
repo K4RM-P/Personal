@@ -11,6 +11,7 @@ import {
   SystemPrinterInfo
 } from '../../shared/types'
 import { buildReceiptHtml, DEFAULT_STORE_INFO } from './receiptTemplate'
+import { PRACTICE_RECEIPT_BANNER } from '../../shared/practice'
 
 /** Zebra 203dpi label printers (ZD421 included) address content in dots at ~8 dots/mm. */
 const ZPL_DOTS_PER_MM = 8
@@ -195,6 +196,13 @@ export function buildZplReceiptBuffer(options: PrintReceiptOptions): Uint8Array 
 
   writer.setOnNewPage(() => writeHeader(true))
   writeHeader(false)
+  const practice = (): void => {
+    if (transaction.isPractice)
+      writer.text(PRACTICE_RECEIPT_BANNER, { fontHeight: 26, align: 'center' })
+  }
+  practice()
+  if (store.hstNumber) writer.text(`HST #${store.hstNumber}`, { fontHeight: 18, align: 'center' })
+  if (store.receiptHeader) writer.text(store.receiptHeader, { fontHeight: 18, align: 'center' })
 
   transaction.items.forEach((item) => {
     const displayName =
@@ -212,7 +220,11 @@ export function buildZplReceiptBuffer(options: PrintReceiptOptions): Uint8Array 
   writer.row('Tendered', formatCurrency(transaction.tenderedCents), { fontHeight: 18 })
   writer.row('Change Due', formatCurrency(transaction.changeCents), { fontHeight: 18 })
   writer.divider()
-  writer.text(`Thank you for choosing ${store.name}!`, { fontHeight: 18, align: 'center' })
+  writer.text(store.receiptFooter || `Thank you for choosing ${store.name}!`, {
+    fontHeight: 18,
+    align: 'center'
+  })
+  practice()
   if (store.email) writer.text(`Email: ${store.email}`, { fontHeight: 18, align: 'center' })
 
   if (options.rxFooter) {
@@ -251,6 +263,9 @@ export function buildEscPosReceiptBuffer(options: PrintReceiptOptions): Uint8Arr
     .line(store.address)
     .line(`Phone: ${store.phone}`)
   if (store.fax) encoder.line(`Fax: ${store.fax}`)
+  if (store.hstNumber) encoder.line(`HST #${store.hstNumber}`)
+  if (store.receiptHeader) encoder.line(store.receiptHeader)
+  if (transaction.isPractice) encoder.bold(true).line(PRACTICE_RECEIPT_BANNER).bold(false)
   encoder
     .line('--------------------------------')
     .align('left')
@@ -280,7 +295,8 @@ export function buildEscPosReceiptBuffer(options: PrintReceiptOptions): Uint8Arr
     .line(`Change Due: ${formatCurrency(transaction.changeCents)}`)
     .line('--------------------------------')
     .align('center')
-    .line(`Thank you for choosing ${store.name}!`)
+    .line(store.receiptFooter || `Thank you for choosing ${store.name}!`)
+  if (transaction.isPractice) encoder.bold(true).line(PRACTICE_RECEIPT_BANNER).bold(false)
 
   if (store.email) encoder.line(`Email: ${store.email}`)
 

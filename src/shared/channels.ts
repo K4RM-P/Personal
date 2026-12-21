@@ -287,7 +287,25 @@ export const IPC = {
   ORD_RUN_SUGGESTIONS: 'ordering:runSuggestions',
   ORD_NOTICE_GET: 'ordering:noticeGet',
   ORD_NOTICE_EVENT: 'ordering:noticeEvent',
-  ORD_PRODUCT_SEARCH: 'ordering:productSearch'
+  ORD_PRODUCT_SEARCH: 'ordering:productSearch',
+
+  // First-run setup, practice mode, customer import and help
+  SETUP_GET_STATUS: 'setup:getStatus',
+  SETUP_SAVE_STATE: 'setup:saveState',
+  SETUP_TEST_RECEIPT: 'setup:testReceipt',
+  SETUP_DISPLAY_COUNT: 'setup:displayCount',
+  SETUP_VERIFY_BACKUP: 'setup:verifyBackup',
+  SETUP_APPLY_PRICING: 'setup:applyPricing',
+  SYSTEM_OPEN_EXTERNAL: 'system:openExternal',
+  PRACTICE_GET: 'practice:get',
+  PRACTICE_SET: 'practice:set',
+  PRACTICE_CLEAR: 'practice:clear',
+  IMPORT_PICK: 'customerImport:pick',
+  IMPORT_PREVIEW: 'customerImport:preview',
+  IMPORT_COMMIT: 'customerImport:commit',
+  IMPORT_LAST: 'customerImport:last',
+  IMPORT_UNDO: 'customerImport:undo',
+  IMPORT_TEMPLATE: 'customerImport:template'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]

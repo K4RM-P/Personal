@@ -9,6 +9,9 @@ import { LicenseProvider } from './context/LicenseContext'
 import { SupportHost } from './components/SupportHost'
 import { UpdateFailedScreen } from './components/UpdateFailedScreen'
 import { UpdatedToast } from './components/UpdatedToast'
+import { SetupFlow } from './setup/SetupFlow'
+import { HelpScreen } from './screens/HelpScreen'
+import type { SetupStatus } from '@shared/setup'
 
 // Screens are code-split so the initial render only parses/mounts the active
 // tab. The other screens load on first navigation, cutting startup cost.
@@ -96,6 +99,8 @@ function AuthedApp(): React.JSX.Element {
         return <ReportsScreen />
       case 'users':
         return <UsersScreen />
+      case 'help':
+        return <HelpScreen />
       default:
         return <CheckoutScreen />
     }
@@ -111,18 +116,35 @@ function AuthedApp(): React.JSX.Element {
 function Gate(): React.JSX.Element | null {
   const { user } = useCurrentUser()
   const [firstBoot, setFirstBoot] = React.useState<boolean | null>(null)
+  const [setup, setSetup] = React.useState<SetupStatus | null>(null)
+
+  const loadSetup = React.useCallback(async (): Promise<void> => {
+    try {
+      setSetup(await window.api.setup.getStatus())
+    } catch {
+      // Never lock a working register out because setup status could not be read.
+      setSetup({ state: { completed: true, current: 'done', steps: {} }, hasUsers: true })
+    }
+  }, [])
 
   React.useEffect(() => {
     void (async () => {
+      await loadSetup()
       try {
         setFirstBoot(await window.api.auth.checkFirstBoot())
       } catch {
         setFirstBoot(false)
       }
     })()
-  }, [user])
+  }, [user, loadSetup])
 
-  if (firstBoot === null) return null // brief boot check
+  if (firstBoot === null || setup === null) return null // brief boot check
+  if (!setup.state.completed) {
+    // Halfway through setup with an owner account already made: sign in, then carry on.
+    if (setup.hasUsers && !user) return <LoginScreen />
+    if (!user || user.role === 'MANAGER')
+      return <SetupFlow onFinished={() => void loadSetup()} />
+  }
   if (firstBoot && !user) return <SetupWizard />
   if (!user) return <LoginScreen />
   return <AuthedApp />

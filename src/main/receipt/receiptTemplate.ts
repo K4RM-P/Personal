@@ -1,4 +1,5 @@
 import { formatCurrency } from '../../shared/formatCurrency'
+import { PRACTICE_RECEIPT_BANNER } from '../../shared/practice'
 import type { StoreInfo, TransactionWithItems, DBTransactionTender } from '../../shared/types'
 
 export const DEFAULT_STORE_INFO: StoreInfo = {
@@ -132,11 +133,20 @@ export function buildReceiptHtml(options: ReceiptTemplateOptions): string {
   const { transaction } = options
   const store = options.storeInfo ?? DEFAULT_STORE_INFO
 
-  if (store.useCustomReceiptTemplate && store.customReceiptTemplateHtml) {
-    return buildCustomReceiptHtml(transaction, store, options.rxFooter)
-  }
+  const html =
+    store.useCustomReceiptTemplate && store.customReceiptTemplateHtml
+      ? buildCustomReceiptHtml(transaction, store, options.rxFooter)
+      : buildDefaultReceiptHtml(transaction, store, options.rxFooter, options.cardDetails)
+  return transaction.isPractice ? markPractice(html) : html
+}
 
-  return buildDefaultReceiptHtml(transaction, store, options.rxFooter, options.cardDetails)
+/** Stamps the top and bottom of any layout, including a manager's custom template. */
+function markPractice(html: string): string {
+  const stamp = `<div style="text-align:center;font-weight:bold;font-size:14px;border:2px solid #000;padding:4px;margin:6px 0">${PRACTICE_RECEIPT_BANNER}</div>`
+  const top = /<body[^>]*>/i.test(html)
+    ? html.replace(/<body[^>]*>/i, (m) => m + stamp)
+    : stamp + html
+  return /<\/body>/i.test(top) ? top.replace(/<\/body>/i, stamp + '</body>') : top + stamp
 }
 
 function buildDefaultReceiptHtml(
@@ -185,6 +195,8 @@ function buildDefaultReceiptHtml(
   <div class="center">Phone: ${escapeHtml(store.phone)}</div>
   ${faxLine}
   ${licenseLine}
+  ${store.hstNumber ? `<div class="center">HST #${escapeHtml(store.hstNumber)}</div>` : ''}
+  ${store.receiptHeader ? `<div class="center">${escapeHtml(store.receiptHeader)}</div>` : ''}
   <div class="divider"></div>
   <div>Receipt: #${escapeHtml(transaction.receiptNumber)}</div>
   <div>Date: ${escapeHtml(dateStr)}</div>
@@ -203,7 +215,7 @@ function buildDefaultReceiptHtml(
     <tr><td class="label">Change Due:</td><td class="value">${formatCurrency(transaction.changeCents)}</td></tr>
   </table>
   <div class="divider"></div>
-  <div class="footer">Thank you for choosing ${escapeHtml(store.name)}!</div>
+  <div class="footer">${escapeHtml(store.receiptFooter || `Thank you for choosing ${store.name}!`)}</div>
   ${emailLine}
   ${rxFooter}
 </body>

@@ -395,6 +395,27 @@ export function listRestorableBackups(drivePath: string): RestorableBackup[] {
  * performs it on the next app startup, before Prisma connects. This function
  * only validates and stages; it never touches the live database file.
  */
+/** Re-reads every file of a finished backup and compares it with its recorded checksum. */
+export async function verifyBackupFolder(
+  backupDir: string
+): Promise<{ ok: boolean; filesChecked: number; message: string }> {
+  try {
+    const metadata = JSON.parse(
+      readFileSync(join(backupDir, 'backup-metadata.json'), 'utf-8')
+    ) as { checksums?: Record<string, string> }
+    const entries = Object.entries(metadata.checksums ?? {})
+    if (!entries.some(([file]) => file === 'backup.sqlite'))
+      return { ok: false, filesChecked: 0, message: 'The backup has no database file.' }
+    for (const [file, expected] of entries) {
+      if (`sha256:${await sha256File(join(backupDir, file))}` !== expected)
+        return { ok: false, filesChecked: 0, message: `${file} does not match. Run the backup again.` }
+    }
+    return { ok: true, filesChecked: entries.length, message: 'Backup checked and readable.' }
+  } catch {
+    return { ok: false, filesChecked: 0, message: 'The backup could not be read back.' }
+  }
+}
+
 export async function restoreBackup(
   args: { backupDir: string; dbFilePath: string },
   requesterRole: 'MANAGER' | 'CASHIER'

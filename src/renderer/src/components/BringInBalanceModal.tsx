@@ -134,7 +134,7 @@ export function BringInBalanceModal({
                         checked={checked}
                         onChange={() => toggle(entry.ledgerEntryId)}
                         className="icon-4 mt-0.5 shrink-0"
-                        aria-label={`Bring in ${entry.type === 'SALE_CHARGE' ? `sale ${entry.receiptNumber}` : 'manual adjustment'}`}
+                        aria-label={`Bring in ${entry.type === 'SALE_CHARGE' ? `sale ${entry.receiptNumber}` : entry.type === 'OPENING_BALANCE' ? 'opening balance' : 'manual adjustment'}`}
                       />
                     )}
                     <div className="flex min-w-0 flex-1 items-start justify-between gap-2">
@@ -169,7 +169,8 @@ export function BringInBalanceModal({
                         ) : (
                           <>
                             <div className="font-medium text-[var(--foreground)]">
-                              {new Date(entry.createdAt).toLocaleDateString()} — Manual adjustment
+                              {new Date(entry.createdAt).toLocaleDateString()} —{' '}
+                              {entry.type === 'OPENING_BALANCE' ? 'Opening balance' : 'Manual adjustment'}
                             </div>
                             <div className="truncate text-xs text-[var(--muted-foreground)]">
                               {entry.note || 'No reason recorded'}

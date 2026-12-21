@@ -14,6 +14,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from '../components/ui/C
 import { Alert } from '../components/ui/Alert'
 import { EmptyState } from '../components/ui/EmptyState'
 import { formatCurrency } from '@shared/formatCurrency'
+import { CustomerImport } from '../components/CustomerImport'
 import { useHasRole } from '../context/CurrentUserContext'
 
 type CustomerRow = any
@@ -64,6 +65,7 @@ export function CustomersScreen(): React.JSX.Element {
   const isManager = useHasRole('MANAGER')
   const [confirmingDelete, setConfirmingDelete] = React.useState(false)
   const [searching, setSearching] = React.useState(false)
+  const [showBalanceImport, setShowBalanceImport] = React.useState(false)
   const [importing, setImporting] = React.useState(false)
 
   const refresh = React.useCallback(
@@ -233,6 +235,26 @@ export function CustomersScreen(): React.JSX.Element {
 
   return (
     <div className="space-y-4">
+      {showBalanceImport && (
+        <div className="fixed inset-0 z-40 overflow-y-auto bg-black/40 p-6">
+          <div className="mx-auto max-w-3xl space-y-4 rounded-[var(--radius)] bg-[var(--card)] p-6">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Import customers and tab balances</h2>
+              <button
+                type="button"
+                className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] px-4 text-sm font-semibold"
+                onClick={() => {
+                  setShowBalanceImport(false)
+                  void refresh(selected?.id).catch(() => setSelected(null))
+                }}
+              >
+                Close
+              </button>
+            </div>
+            <CustomerImport />
+          </div>
+        </div>
+      )}
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-[var(--foreground)]">Customers</h1>
@@ -248,7 +270,16 @@ export function CustomersScreen(): React.JSX.Element {
               className="flex min-h-11 items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--foreground)] transition-colors duration-150 hover:bg-[var(--muted)] disabled:opacity-60"
             >
               <Upload className="icon-4" />
-              {importing ? 'Importing...' : 'Import CSV'}
+              {importing ? 'Importing...' : 'Import patient list'}
+            </button>
+          )}
+          {isManager && (
+            <button
+              onClick={() => setShowBalanceImport(true)}
+              className="flex min-h-11 items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] px-4 text-sm font-semibold text-[var(--foreground)] hover:bg-[var(--muted)]"
+            >
+              <Upload className="icon-4" />
+              Import with balances
             </button>
           )}
           <button

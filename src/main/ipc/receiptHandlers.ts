@@ -42,6 +42,7 @@ import {
   getDisplayDensityLevel,
   saveDisplayDensityLevel
 } from '../db/queries/settingsQueries'
+import { requireManagerOrFreshSetup } from '../setup/setupState'
 import { requireManager } from '../auth/session'
 import type {
   PrinterConfig,
@@ -113,7 +114,7 @@ function buildSampleProduct(
 }
 
 /** Sample transaction used to preview/export receipt layout & branding without a real sale. */
-function buildSampleTransaction(): TransactionWithItems {
+export function buildSampleTransaction(): TransactionWithItems {
   const now = new Date()
   return {
     id: 'preview',
@@ -246,15 +247,15 @@ export function registerReceiptHandlers(db: PrismaClient): void {
   )
 
   ipcMain.handle(IPC.SETTINGS_GET_STORE, () => getStoreInfo(db))
-  ipcMain.handle(IPC.SETTINGS_SAVE_STORE, (_e, info: StoreInfo) => {
-    requireManager()
+  ipcMain.handle(IPC.SETTINGS_SAVE_STORE, async (_e, info: StoreInfo) => {
+    await requireManagerOrFreshSetup(db)
     return saveStoreInfo(db, info)
   })
 
   ipcMain.handle(
     IPC.SETTINGS_UPLOAD_LOGO,
     guard('Upload logo', async () => {
-      requireManager()
+      await requireManagerOrFreshSetup(db)
       const result = await dialog.showOpenDialog({
         title: 'Select pharmacy logo',
         properties: ['openFile'],
@@ -279,7 +280,7 @@ export function registerReceiptHandlers(db: PrismaClient): void {
   ipcMain.handle(
     IPC.SETTINGS_REMOVE_LOGO,
     guard('Remove logo', async () => {
-      requireManager()
+      await requireManagerOrFreshSetup(db)
       await clearStoreLogo(db)
       return { ok: true }
     })

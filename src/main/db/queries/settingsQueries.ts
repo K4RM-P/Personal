@@ -11,6 +11,9 @@ const DEFAULTS = {
   'store.fax': '',
   'store.licenseNumber': '',
   'store.email': '',
+  'store.hstNumber': '',
+  'store.receiptHeader': '',
+  'store.receiptFooter': '',
   'store.logoDataUrl': '',
   'store.useCustomReceiptTemplate': 'false',
   'store.customReceiptTemplateHtml': '',
@@ -108,7 +111,15 @@ export async function getStoreInfo(db: PrismaClient): Promise<StoreInfo> {
       getSetting(db, 'store.useCustomReceiptTemplate'),
       getSetting(db, 'store.customReceiptTemplateHtml')
     ])
+  const [hstNumber, receiptHeader, receiptFooter] = await Promise.all([
+    getSetting(db, 'store.hstNumber'),
+    getSetting(db, 'store.receiptHeader'),
+    getSetting(db, 'store.receiptFooter')
+  ])
   return {
+    hstNumber: hstNumber || undefined,
+    receiptHeader: receiptHeader || undefined,
+    receiptFooter: receiptFooter || undefined,
     name,
     address,
     phone,
@@ -128,6 +139,12 @@ export async function saveStoreInfo(db: PrismaClient, info: StoreInfo): Promise<
   await setSetting(db, 'store.fax', info.fax ?? '')
   await setSetting(db, 'store.licenseNumber', info.licenseNumber ?? '')
   await setSetting(db, 'store.email', info.email ?? '')
+  // Only written when supplied, so a caller that doesn't know these fields can't blank them.
+  if (info.hstNumber !== undefined) await setSetting(db, 'store.hstNumber', info.hstNumber)
+  if (info.receiptHeader !== undefined)
+    await setSetting(db, 'store.receiptHeader', info.receiptHeader)
+  if (info.receiptFooter !== undefined)
+    await setSetting(db, 'store.receiptFooter', info.receiptFooter)
   return getStoreInfo(db)
 }
 

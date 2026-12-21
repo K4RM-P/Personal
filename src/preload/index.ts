@@ -31,6 +31,14 @@ import type {
   TerminalStatusEvent
 } from '../shared/terminalTypes'
 import { IPC } from '../shared/channels'
+import type { SetupState, SetupStatus, PricingMode } from '../shared/setup'
+import type {
+  ImportFileDTO,
+  ImportMapping,
+  ImportPreviewDTO,
+  ImportResultDTO,
+  ImportUndoDTO
+} from '../shared/customerImport'
 import type {
   CustomerDisplayState,
   CustomerDisplaySlideDTO,
@@ -132,6 +140,46 @@ import type {
 import type { TierChangePreviewItem } from '../shared/pricingEngine'
 
 const api = {
+  setup: {
+    getStatus: (): Promise<SetupStatus> => ipcRenderer.invoke(IPC.SETUP_GET_STATUS),
+    saveState: (state: SetupState): Promise<SetupState> =>
+      ipcRenderer.invoke(IPC.SETUP_SAVE_STATE, state),
+    testReceipt: (): Promise<{ success: boolean; message: string }> =>
+      ipcRenderer.invoke(IPC.SETUP_TEST_RECEIPT),
+    displayCount: (): Promise<number> => ipcRenderer.invoke(IPC.SETUP_DISPLAY_COUNT),
+    verifyBackup: (
+      backupDir: string
+    ): Promise<{ ok: boolean; filesChecked: number; message: string }> =>
+      ipcRenderer.invoke(IPC.SETUP_VERIFY_BACKUP, backupDir),
+    applyPricing: (input: { mode: PricingMode; tiers: PricingTier[] }): Promise<void> =>
+      ipcRenderer.invoke(IPC.SETUP_APPLY_PRICING, input)
+  },
+  system: {
+    openExternal: (url: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.SYSTEM_OPEN_EXTERNAL, url)
+  },
+  practice: {
+    get: (): Promise<{ enabled: boolean; sales: number }> => ipcRenderer.invoke(IPC.PRACTICE_GET),
+    set: (on: boolean): Promise<{ enabled: boolean; sales: number }> =>
+      ipcRenderer.invoke(IPC.PRACTICE_SET, on),
+    clear: (): Promise<number> => ipcRenderer.invoke(IPC.PRACTICE_CLEAR)
+  },
+  customerImport: {
+    pick: (): Promise<ImportFileDTO | null> => ipcRenderer.invoke(IPC.IMPORT_PICK),
+    preview: (mapping: ImportMapping): Promise<ImportPreviewDTO> =>
+      ipcRenderer.invoke(IPC.IMPORT_PREVIEW, mapping),
+    commit: (mapping: ImportMapping): Promise<ImportResultDTO> =>
+      ipcRenderer.invoke(IPC.IMPORT_COMMIT, mapping),
+    last: (): Promise<{
+      batchId: number
+      fileName: string
+      customers: number
+      createdAt: string
+    } | null> => ipcRenderer.invoke(IPC.IMPORT_LAST),
+    undo: (batchId: number): Promise<ImportUndoDTO> =>
+      ipcRenderer.invoke(IPC.IMPORT_UNDO, batchId),
+    saveTemplate: (): Promise<{ path: string } | null> => ipcRenderer.invoke(IPC.IMPORT_TEMPLATE)
+  },
   featureFlag: {
     getAll: (): Promise<FeatureFlag[]> => ipcRenderer.invoke(IPC.FEATURE_FLAG_GET_ALL),
     upsert: (key: string, enabled: boolean): Promise<FeatureFlag> =>

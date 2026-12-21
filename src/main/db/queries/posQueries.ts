@@ -353,11 +353,8 @@ export async function generateReceiptNumber(tx: Prisma.TransactionClient): Promi
   return `${yearMonth}${String(sequence.lastNumber).padStart(5, '0')}`
 }
 
-// Transaction & Checkout Queries
-export async function createTransaction(
-  db: PrismaClient,
-  payload: CreateTransactionPayload
-): Promise<TransactionWithItems> {
+/** Discounts and tax for a cart. Shared by real and practice sales so they always agree. */
+export function computeSaleTotals(payload: CreateTransactionPayload) {
   const rawSubtotalCents = payload.items.reduce(
     (sum, item) => sum + item.unitPriceCents * item.quantity,
     0
@@ -399,6 +396,16 @@ export async function createTransaction(
       ? taxableSubtotalCents - (billDiscountCents * taxableSubtotalCents) / subtotalCents
       : 0
   const taxCents = Math.round((taxableAfterBillDiscountCents * payload.taxRatePercent) / 100)
+  return { itemDiscountTotal, subtotalCents, billDiscountCents, preTaxCents, taxCents }
+}
+
+// Transaction & Checkout Queries
+export async function createTransaction(
+  db: PrismaClient,
+  payload: CreateTransactionPayload
+): Promise<TransactionWithItems> {
+  const { itemDiscountTotal, subtotalCents, billDiscountCents, preTaxCents, taxCents } =
+    computeSaleTotals(payload)
   const sessionUserId = getSession()?.userId ?? null
   const debtSettlementLedgerEntryIds = payload.debtSettlementLedgerEntryIds ?? []
 
@@ -423,7 +430,11 @@ export async function createTransaction(
     debtSettlementCents = selected.reduce((sum, e) => sum + e.amountCents, 0)
     const covered = selected.map((entry) => {
       const label =
-        entry.type === 'SALE_CHARGE' ? `sale ${entry.receiptNumber}` : 'a manual adjustment'
+        entry.type === 'SALE_CHARGE'
+          ? `sale ${entry.receiptNumber}`
+          : entry.type === 'OPENING_BALANCE'
+            ? 'the opening balance'
+            : 'a manual adjustment'
       return `${label} (${(entry.amountCents / 100).toFixed(2)})`
     })
     debtSettlementNote = `Debt settled via this sale — covers ${covered.join(', ')}`
