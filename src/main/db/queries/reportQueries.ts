@@ -99,7 +99,7 @@ export function localDateString(date: Date): string {
  * carry a time or offset (e.g. from `Date.toISOString()`) are left to the
  * normal parser.
  */
-function parseDate(value: string | undefined | null): Date {
+export function parseDate(value: string | undefined | null): Date {
   if (!value) return new Date()
   const bareDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (bareDateMatch) {

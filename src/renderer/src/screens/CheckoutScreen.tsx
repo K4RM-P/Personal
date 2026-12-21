@@ -15,6 +15,7 @@ import { TerminalWaitPanel } from '../components/TerminalWaitPanel'
 import { UnknownPaymentModal } from '../components/UnknownPaymentModal'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import type { AttemptDTO, Capabilities } from '@shared/terminalTypes'
+import { NoSaleButton } from '../components/NoSaleDrawer'
 import { RefundsScreen } from './RefundsScreen'
 import { formatCurrency } from '@shared/formatCurrency'
 import type {
@@ -1264,8 +1265,8 @@ export function CheckoutScreen(): React.JSX.Element {
 
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">Checkout</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="mr-auto text-2xl font-bold text-[var(--foreground)]">Checkout</h1>
         <button
           type="button"
           onClick={() => setShowRefunds(true)}
@@ -1273,6 +1274,7 @@ export function CheckoutScreen(): React.JSX.Element {
         >
           <RotateCcw className="icon-4" /> Refunds
         </button>
+        <NoSaleButton />
       </div>
 
       {/* Scan feedback — errors only; a successful add is already visible in the cart. */}

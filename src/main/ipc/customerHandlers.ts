@@ -22,6 +22,7 @@ import {
 import { parsePatientListCsv } from '../customers/patientListCsv'
 import { requireManager } from '../auth/session'
 import { log } from '../logging/logger'
+import { drawerAfterTabPayment } from '../hardware/drawerTriggers'
 
 export function registerCustomerHandlers(db: PrismaClient): void {
   ipcMain.handle(IPC.CUSTOMER_SEARCH, (_e, query: string) => searchCustomers(db, query))
@@ -31,9 +32,12 @@ export function registerCustomerHandlers(db: PrismaClient): void {
   ipcMain.handle(IPC.CUSTOMER_DUPLICATE_PHONE, (_e, { phone, excludeId }) =>
     findDuplicatePhone(db, phone, excludeId)
   )
-  ipcMain.handle(IPC.CUSTOMER_ADD_FUNDS, (_e, { customerId, amountCents, note }) => {
+  ipcMain.handle(IPC.CUSTOMER_ADD_FUNDS, async (_e, { customerId, amountCents, note }) => {
     assertLicenseAllows('tab.charge')
-    return addFunds(db, customerId, amountCents, note)
+    const result = await addFunds(db, customerId, amountCents, note)
+    // Funds are handed over at the till, so the drawer opens (unless set to Never).
+    if (amountCents > 0) drawerAfterTabPayment(db, { customerId })
+    return result
   })
   ipcMain.handle(IPC.CUSTOMER_ADJUST_CREDIT, (_e, { customerId, amountCents, note }) => {
     // managerGranted used to come straight from the renderer payload — a caller invoking

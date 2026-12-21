@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import { PrismaClient } from '@prisma/client'
 import { registerSetupHandlers } from './setupHandlers'
+import { registerDrawerHandlers } from './drawerHandlers'
 import { PRACTICE_BLOCKED_CHANNELS } from '../../shared/practice'
 import { assertNotPractice } from '../practice/practice'
 import { registerFeatureFlagHandlers } from './featureFlagHandlers'
@@ -52,6 +53,7 @@ export function registerAllHandlers(db: PrismaClient): void {
 
 function registerHandlers(db: PrismaClient): void {
   registerSetupHandlers(db)
+  registerDrawerHandlers(db)
   registerUserHandlers(db)
   registerFeatureFlagHandlers(db)
   registerPosHandlers(db)

@@ -30,6 +30,7 @@ import type {
   TerminalSaveInput,
   TerminalStatusEvent
 } from '../shared/terminalTypes'
+import type { DrawerConfig, DrawerResult, NoSaleOpenRow } from '../shared/drawer'
 import { IPC } from '../shared/channels'
 import type { SetupState, SetupStatus, PricingMode } from '../shared/setup'
 import type {
@@ -413,6 +414,22 @@ const api = {
       const listener = (_e: unknown, progress: CatalogImportProgress): void => callback(progress)
       ipcRenderer.on(IPC.CATALOG_IMPORT_PROGRESS, listener)
       return () => ipcRenderer.removeListener(IPC.CATALOG_IMPORT_PROGRESS, listener)
+    }
+  },
+  drawer: {
+    getConfig: (): Promise<DrawerConfig> => ipcRenderer.invoke(IPC.DRAWER_GET_CONFIG),
+    saveConfig: (config: Partial<DrawerConfig>): Promise<DrawerConfig> =>
+      ipcRenderer.invoke(IPC.DRAWER_SAVE_CONFIG, config),
+    test: (override?: Partial<DrawerConfig>): Promise<DrawerResult> =>
+      ipcRenderer.invoke(IPC.DRAWER_TEST, override),
+    noSale: (args: { managerId: number; reason?: string }): Promise<DrawerResult> =>
+      ipcRenderer.invoke(IPC.DRAWER_NO_SALE, args),
+    noSaleReport: (from: string, to: string): Promise<NoSaleOpenRow[]> =>
+      ipcRenderer.invoke(IPC.DRAWER_NO_SALE_REPORT, { from, to }),
+    onFailed: (cb: (message: string) => void): (() => void) => {
+      const listener = (_e: unknown, p: { message: string }): void => cb(p.message)
+      ipcRenderer.on(IPC.DRAWER_FAILED, listener)
+      return () => ipcRenderer.removeListener(IPC.DRAWER_FAILED, listener)
     }
   },
   settings: {

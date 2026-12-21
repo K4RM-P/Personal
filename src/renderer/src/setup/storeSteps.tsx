@@ -8,6 +8,7 @@ import type {
   PrinterConfig,
   SystemPrinterInfo
 } from '@shared/types'
+import { DRAWER_DRIVER_TIP } from '@shared/drawer'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import { Alert } from '../components/ui/Alert'
 import { Card } from '../components/ui/Card'
@@ -236,6 +237,36 @@ export function HardwareStep({ nav }: { nav: StepNav }): React.JSX.Element {
     }
   }
 
+  const [drawerBusy, setDrawerBusy] = React.useState(false)
+  const [drawerMessage, setDrawerMessage] = React.useState<string | null>(null)
+  const [drawerAsk, setDrawerAsk] = React.useState(false)
+  const [drawerFailed, setDrawerFailed] = React.useState(false)
+  const [pin5Tried, setPin5Tried] = React.useState(false)
+
+  /** Tests with the printer chosen above. "Try pin 5" saves pin 5 only if the owner then confirms it. */
+  const testDrawer = async (pin?: 2 | 5): Promise<void> => {
+    setDrawerBusy(true)
+    setDrawerAsk(false)
+    setDrawerFailed(false)
+    setDrawerMessage(null)
+    try {
+      await window.api.settings.savePrinter(printer)
+      if (pin) {
+        await window.api.drawer.saveConfig({ pin })
+        setPin5Tried(true)
+      }
+      const r = await window.api.drawer.test()
+      setDrawerMessage(r.message)
+      if (r.ok) setDrawerAsk(true)
+      else setDrawerFailed(true)
+    } catch (err) {
+      setDrawerMessage(errorText(err))
+      setDrawerFailed(true)
+    } finally {
+      setDrawerBusy(false)
+    }
+  }
+
   const type = printer.type
   return (
     <StepFrame
@@ -309,9 +340,61 @@ export function HardwareStep({ nav }: { nav: StepNav }): React.JSX.Element {
 
       <HardwareCard title="Cash drawer" status={status.drawer} onSkip={() => toggleSkip('drawer')}>
         <p className="text-sm">
-          Vantis does not open the cash drawer for you yet. Open it with its key or your printer
-          settings, and ask Vantis if you need help.
+          Most drawers plug into the back of the receipt printer. Make sure the drawer is plugged in,
+          then press the button.
         </p>
+        <button
+          type="button"
+          className={secondaryButton}
+          onClick={() => void testDrawer()}
+          disabled={drawerBusy}
+        >
+          {drawerBusy ? 'Opening…' : 'Open drawer'}
+        </button>
+        {drawerMessage && <p className="text-sm">{drawerMessage}</p>}
+        {drawerAsk && (
+          <div className="space-y-2">
+            <p className="font-medium">Did the drawer open?</p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => {
+                  setDrawerAsk(false)
+                  setDrawerMessage('Great, the drawer works.')
+                  mark('drawer')
+                }}
+              >
+                Yes
+              </button>
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => {
+                  setDrawerAsk(false)
+                  setDrawerFailed(true)
+                }}
+              >
+                No
+              </button>
+            </div>
+          </div>
+        )}
+        {drawerFailed && (
+          <div className="space-y-2 text-sm">
+            {!pin5Tried && (
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => void testDrawer(5)}
+              >
+                Try pin 5
+              </button>
+            )}
+            {pin5Tried && <p>{DRAWER_DRIVER_TIP}</p>}
+            <p>You can also skip this for now and set it up later in Settings.</p>
+          </div>
+        )}
       </HardwareCard>
 
       <HardwareCard title="Payment terminal" status={status.terminal} onSkip={() => toggleSkip('terminal')}>

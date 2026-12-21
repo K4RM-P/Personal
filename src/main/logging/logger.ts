@@ -30,6 +30,7 @@ export type LogEventType =
   | 'ALL_DATA_DELETED'
   | 'UPDATE'
   | 'PAYMENT'
+  | 'DRAWER'
   | 'ERROR'
 
 const RETENTION_DAYS = 90

@@ -15,6 +15,7 @@ import {
 } from '../db/queries/refundQueries'
 import { startOfDay, endOfDay } from '../db/queries/reportQueries'
 import { getSession } from '../auth/session'
+import { drawerAfterRefund } from '../hardware/drawerTriggers'
 import { log } from '../logging/logger'
 import { assertLicenseAllows } from '../license/licenseRuntime'
 import { friendlyErrorMessage } from '../../shared/license'
@@ -29,7 +30,7 @@ import { friendlyErrorMessage } from '../../shared/license'
  * invoking these channels directly, e.g. devtools, could pass any id with no
  * verification at all). This re-derives it from the real User table every time.
  */
-async function isRealManager(db: PrismaClient, userId: number | undefined): Promise<boolean> {
+export async function isRealManager(db: PrismaClient, userId: number | undefined): Promise<boolean> {
   if (getSession()?.role === 'MANAGER') return true
   if (!userId) return false
   const user = await db.user.findUnique({ where: { id: userId }, select: { role: true } })
@@ -75,6 +76,7 @@ export function registerRefundHandlers(db: PrismaClient): void {
           throw new Error("You don't have permission to access this feature")
         }
         const refund = await processRefund(db, payload)
+        drawerAfterRefund(db, { id: refund.id, type: refund.type })
         log('REFUND_ISSUED', {
           refundId: refund.id,
           transactionId: payload.transactionId,

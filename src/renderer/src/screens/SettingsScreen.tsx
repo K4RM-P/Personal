@@ -27,6 +27,7 @@ import { Switch } from '../components/ui/Switch'
 import { Alert } from '../components/ui/Alert'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import { DisplayDensityCard } from '../components/DisplayDensityCard'
+import { CashDrawerCard } from '../components/CashDrawerCard'
 import { SetupSettingsCard } from '../components/SetupSettingsCard'
 import { PracticeToggle } from '../components/PracticeMode'
 
@@ -97,6 +98,9 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
     'port 9100',
     'system printer',
     'print queue',
+    'cash drawer',
+    'drawer',
+    'no sale',
     'pdf'
   ],
   backup: [
@@ -715,6 +719,8 @@ export function SettingsScreen() {
               <ReorderRulesCard />
             </Card>
           )}
+
+          {sectionVisible('printer') && <CashDrawerCard />}
 
           {sectionVisible('printer') && (
             <Card>

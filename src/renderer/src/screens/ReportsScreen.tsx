@@ -1,3 +1,4 @@
+import type { NoSaleOpenRow } from '@shared/drawer'
 import { OrderingDashboardCard } from '../components/ordering/OrderingDashboardCard'
 import * as React from 'react'
 import { FileBarChart2, PackageSearch, Search, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
@@ -1113,6 +1114,7 @@ function CashierReportsPage(): React.JSX.Element {
   const [fromDate, setFromDate] = React.useState(monthStartStr)
   const [toDate, setToDate] = React.useState(todayStr)
   const [cashiers, setCashiers] = React.useState<CashierTotalRow[]>([])
+  const [noSales, setNoSales] = React.useState<NoSaleOpenRow[]>([])
   const [loading, setLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
@@ -1122,6 +1124,7 @@ function CashierReportsPage(): React.JSX.Element {
     try {
       const data = await window.api.reports.getCashierTotals(fromDate, toDate)
       setCashiers(data)
+      setNoSales(await window.api.drawer.noSaleReport(fromDate, toDate))
     } catch (err: any) {
       console.error(err)
       setError(err instanceof Error ? err.message : 'Failed to load cashier reports.')
@@ -1191,6 +1194,38 @@ function CashierReportsPage(): React.JSX.Element {
       {!loading && error && <Alert variant="error">{error}</Alert>}
 
       {!loading && <CashierTotalsTable rows={cashiers} />}
+      {!loading && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Drawer opens</CardTitle>
+            <CardDescription>
+              Times the drawer was opened with no sale, per cashier, for this date range.
+            </CardDescription>
+          </CardHeader>
+          {noSales.length === 0 ? (
+            <p className="text-sm text-[var(--muted-foreground)]">No &quot;No sale&quot; opens.</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-left text-[var(--muted-foreground)]">
+                  <th className="py-2 pr-3">Cashier</th>
+                  <th className="py-2 pr-3 text-right">No-sale opens</th>
+                  <th className="py-2 text-right">Last open</th>
+                </tr>
+              </thead>
+              <tbody>
+                {noSales.map((r) => (
+                  <tr key={r.userId ?? 'unassigned'} className="border-b border-[var(--border)]/50">
+                    <td className="py-2 pr-3 font-medium">{r.cashierName}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{r.opens}</td>
+                    <td className="py-2 text-right">{new Date(r.lastOpenAt).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
     </div>
   )
 }
