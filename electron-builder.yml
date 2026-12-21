@@ -66,7 +66,9 @@ nsis:
   runAfterFinish: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: ${productName}
+  # The desktop and Start menu shortcuts read "Vantis". productName and executableName above
+  # stay VantisPOS so existing installs keep their folder and data.
+  shortcutName: Vantis
   uninstallDisplayName: ${productName}
   artifactName: ${name}-${version}-setup.${ext}
   # Keep pharmacy data (it lives in %APPDATA%\<app>, outside the install folder) on uninstall.

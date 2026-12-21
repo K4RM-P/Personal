@@ -19,6 +19,12 @@ import { refundTabAmount } from '../db/queries/customerQueries'
 import { log } from '../logging/logger'
 import { requireManager } from '../auth/session'
 import { assertLicenseAllows } from '../license/licenseRuntime'
+import {
+  assertNotPractice,
+  createPracticeProduct,
+  createPracticeSale,
+  isPracticeMode
+} from '../practice/practice'
 
 export function registerPosHandlers(db: PrismaClient): void {
   // Products
@@ -29,6 +35,11 @@ export function registerPosHandlers(db: PrismaClient): void {
   ipcMain.handle(IPC.PRODUCT_CREATE, (_e, data) => {
     requireManager()
     assertLicenseAllows('catalog.edit')
+    // A custom item typed in at checkout while practising must not be saved.
+    if (isPracticeMode()) {
+      if (data.excludeFromCatalog) return createPracticeProduct(data)
+      assertNotPractice()
+    }
     return createProduct(db, data)
   })
   ipcMain.handle(IPC.PRODUCT_UPDATE, (_e, { id, data }) => {
@@ -59,6 +70,7 @@ export function registerPosHandlers(db: PrismaClient): void {
   // Transactions
   ipcMain.handle(IPC.TRANSACTION_CREATE, async (_e, payload) => {
     assertLicenseAllows('sale.complete')
+    if (isPracticeMode()) return createPracticeSale(db, payload)
     const result = await createTransaction(db, payload)
     log('SALE_COMPLETED', {
       transactionId: result.id,

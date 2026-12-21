@@ -75,16 +75,53 @@ jobs:
           fi
           cat release-notes.md
 
-      # Signing is OFF today (unsigned builds). When a certificate exists, follow
-      # docs/CODE_SIGNING.md: add the secrets, then uncomment the two CSC_ lines below.
+      # Code signing with Azure Artifact Signing turns on only when ALL of the secrets exist.
+      # With none of them set the build is unsigned and still succeeds. See docs/code-signing.md.
       - name: Build installer and publish to GitHub Releases
         shell: bash
         run: |
           # A tag with a hyphen (v1.4.0-beta.1) is published as a GitHub prerelease.
           if [[ "${GITHUB_REF_NAME}" == *-* ]]; then export EP_PRE_RELEASE=true; fi
-          npx electron-builder --win --publish always -c.releaseInfo.releaseNotesFile=release-notes.md
+          sign=()
+          if [ -n "$AZURE_TENANT_ID" ] && [ -n "$AZURE_CLIENT_ID" ] && [ -n "$AZURE_CLIENT_SECRET" ] \
+             && [ -n "$AZURE_SIGNING_ENDPOINT" ] && [ -n "$AZURE_SIGNING_ACCOUNT" ] && [ -n "$AZURE_CERT_PROFILE" ]; then
+            if [ -z "$AZURE_PUBLISHER_NAME" ]; then
+              echo "Signing secrets are set but the AZURE_PUBLISHER_NAME variable is missing (see docs/code-signing.md)." >&2
+              exit 1
+            fi
+            echo "Code signing: ON"
+            sign=(
+              "-c.win.azureSignOptions.endpoint=$AZURE_SIGNING_ENDPOINT"
+              "-c.win.azureSignOptions.codeSigningAccountName=$AZURE_SIGNING_ACCOUNT"
+              "-c.win.azureSignOptions.certificateProfileName=$AZURE_CERT_PROFILE"
+              "-c.win.azureSignOptions.publisherName=$AZURE_PUBLISHER_NAME"
+            )
+          else
+            echo "Code signing: OFF (no signing secrets)"
+          fi
+          npx electron-builder --win --publish always -c.releaseInfo.releaseNotesFile=release-notes.md "${sign[@]}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
+          AZURE_PUBLISHER_NAME: ${{ vars.AZURE_PUBLISHER_NAME }}
+
+      # Same installer under a fixed name, so
+      # https://github.com/K4RM-P/Personal/releases/latest/download/Vantis-Setup.exe
+      # always gives the newest version. The versioned file and latest.yml stay untouched,
+      # because electron-updater needs them.
+      - name: Upload Vantis-Setup.exe
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          installer="$(ls dist/*-setup.exe | head -n 1)"
+          cp "$installer" dist/Vantis-Setup.exe
+          gh release upload "${GITHUB_REF_NAME}" dist/Vantis-Setup.exe --clobber
           # CSC_LINK: ${{ secrets.CSC_LINK }}
           # CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
 
@@ -102,6 +139,7 @@ jobs:
           assets="$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name')"
           echo "$assets"
           echo "$assets" | grep -q '\.exe$'      || { echo "missing .exe" >&2; exit 1; }
+          echo "$assets" | grep -qx 'Vantis-Setup.exe' || { echo "missing Vantis-Setup.exe" >&2; exit 1; }
           echo "$assets" | grep -q '\.blockmap$' || { echo "missing .blockmap" >&2; exit 1; }
           # latest.yml for stable tags; beta.yml (etc.) for prerelease channels.
           echo "$assets" | grep -qE '^(latest|[a-z]+)\.yml$' || { echo "missing update manifest (.yml)" >&2; exit 1; }

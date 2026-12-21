@@ -1,4 +1,8 @@
+import { ipcMain } from 'electron'
 import { PrismaClient } from '@prisma/client'
+import { registerSetupHandlers } from './setupHandlers'
+import { PRACTICE_BLOCKED_CHANNELS } from '../../shared/practice'
+import { assertNotPractice } from '../practice/practice'
 import { registerFeatureFlagHandlers } from './featureFlagHandlers'
 import { registerPosHandlers } from './posHandlers'
 import { registerBarcodeHandlers } from './barcodeHandlers'
@@ -21,7 +25,33 @@ import { registerLicenseHandlers } from './licenseHandlers'
 import { registerSupportHandlers } from './supportHandlers'
 import { registerOrderingHandlers } from './orderingHandlers'
 
+/** Wraps ipcMain.handle so channels that change real records are refused in Practice mode. */
+function withPracticeGuard(register: () => void): void {
+  const handle = ipcMain.handle
+  ipcMain.handle = (channel, listener) =>
+    handle.call(
+      ipcMain,
+      channel,
+      PRACTICE_BLOCKED_CHANNELS.has(channel)
+        ? (event, ...args) => {
+            assertNotPractice()
+            return listener(event, ...args)
+          }
+        : listener
+    )
+  try {
+    register()
+  } finally {
+    ipcMain.handle = handle
+  }
+}
+
 export function registerAllHandlers(db: PrismaClient): void {
+  withPracticeGuard(() => registerHandlers(db))
+}
+
+function registerHandlers(db: PrismaClient): void {
+  registerSetupHandlers(db)
   registerUserHandlers(db)
   registerFeatureFlagHandlers(db)
   registerPosHandlers(db)
@@ -40,7 +70,7 @@ export function registerAllHandlers(db: PrismaClient): void {
   registerReportCsvExportHandlers(db)
   registerDangerZoneHandlers(db)
   registerBlisterHandlers(db)
-  registerLicenseHandlers()
+  registerLicenseHandlers(db)
   registerSupportHandlers(db)
   registerOrderingHandlers(db)
 }

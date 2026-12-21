@@ -138,7 +138,7 @@ export interface CreateTransactionPayload {
 
 export interface DebtBreakdownEntry {
   ledgerEntryId: number
-  type: 'SALE_CHARGE' | 'MANUAL_ADJUSTMENT'
+  type: 'SALE_CHARGE' | 'MANUAL_ADJUSTMENT' | 'OPENING_BALANCE'
   /** Positive cents this entry still contributes to the customer's current outstanding balance. */
   amountCents: number
   createdAt: Date
@@ -169,6 +169,8 @@ export interface BulkImportProductInput {
 }
 
 export type TransactionWithItems = DBTransaction & {
+  /** Rung up in Practice mode: not a real sale. */
+  isPractice?: boolean
   /** `product` is null only for a DEBT_SETTLEMENT line (see DBTransactionItem.lineType). */
   items: (DBTransactionItem & { product: Product | null })[]
   tenders?: DBTransactionTender[]
@@ -230,6 +232,9 @@ export interface StoreInfo {
   fax?: string
   licenseNumber?: string
   email?: string
+  hstNumber?: string
+  receiptHeader?: string
+  receiptFooter?: string
   /** Data URL (base64) of the manager-uploaded receipt logo. */
   logoDataUrl?: string
   /** When true, receipts render via `customReceiptTemplateHtml` instead of the built-in layout. */

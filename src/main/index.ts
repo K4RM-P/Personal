@@ -9,6 +9,8 @@ import icon from '../../resources/icon.png?asset'
 import { getDb, closeDb } from './db/prisma'
 import { listPendingMigrations, runPendingMigrations } from './db/migrate'
 import { registerAllHandlers } from './ipc'
+import { ensureSetupState } from './setup/setupState'
+import { loadPracticeMode } from './practice/practice'
 import { broadcastOrderingNotice } from './ipc/orderingHandlers'
 import { initOrderingScheduler } from './ordering/scheduler'
 import { setPackagedBuild } from './ordering/adapters/registry'
@@ -279,6 +281,9 @@ app.whenReady().then(async () => {
   }
 
   setPackagedBuild(app.isPackaged)
+  // Before any window: decide (once) whether this is a brand-new install, and restore Practice mode.
+  await ensureSetupState(db)
+  await loadPracticeMode(db)
   registerAllHandlers(db)
   registerUpdateHandlers(updateService, updateStore)
 

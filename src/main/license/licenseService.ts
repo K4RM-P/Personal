@@ -15,8 +15,8 @@ import { LICENSE_KEYS, type LicenseStore, type SecretCodec } from './licenseStor
 import { verifyLicenseToken } from './verifyToken'
 import type { SaleTracker } from './saleTracker'
 
-/** TODO(release): placeholder until the portal is deployed. Override per-device in Settings -> License. */
-export const DEFAULT_PORTAL_URL = 'https://portal.vantispos.ca'
+/** The Vantis portal. Override per-device in Settings -> License. */
+export const DEFAULT_PORTAL_URL = 'https://vantis-portal.vercel.app'
 
 type FetchLike = (
   url: string,
@@ -58,6 +58,9 @@ function friendlyError(code: string): string {
   switch (code) {
     case 'invalid_license':
       return "That license key wasn't recognized. Check it and try again, or contact Vantis."
+    case 'license_in_use':
+    case 'device_limit':
+      return 'That key has already been used on another computer. Create a new one in your portal.'
     case 'rate_limited':
       return 'Too many attempts. Please wait a minute and try again.'
     case 'network':

@@ -206,6 +206,8 @@ model Customer {
    * Audit: user who created this customer record (User.id). Soft linkage only.
    */
   createdByUserId Int?
+  /// Set when the customer came from a spreadsheet import, so that import can be undone.
+  importBatchId   Int?
   /**
    * PIPEDA deletion-on-request (B7): set when PII is anonymized. Financial
    * ledger/transaction rows are kept for accounting integrity — only the
@@ -257,6 +259,7 @@ model CreditLedgerEntry {
   refundId          Int?
   note              String?
   createdByUserId   Int?
+  importBatchId     Int?
   createdAt         DateTime        @default(now())
 
   @@index([customerId, createdAt])
@@ -287,6 +290,8 @@ enum CreditEntryType {
    * Outstanding balance paid off via a checkout transaction (brought-in debt settlement) — distinct from FUNDS_ADDED, which is a standalone prepayment with no linked purchase.
    */
   DEBT_SETTLED
+  /// Balance carried over from the pharmacy's previous system (customer import).
+  OPENING_BALANCE
 }
 
 enum LoyaltyEventType {
@@ -894,4 +899,24 @@ model SupplierCatalogItem {
   isControlled Boolean              @default(false)
 
   @@unique([batchId, itemNumber])
+}
+
+/// One spreadsheet import of customers and tab balances.
+model CustomerImportBatch {
+  id              Int       @id @default(autoincrement())
+  fileName        String
+  customerCount   Int       @default(0)
+  createdByUserId Int?
+  createdAt       DateTime  @default(now())
+  undoneAt        DateTime?
+}
+
+/// A sale rung up in Practice mode. Deliberately separate from Transaction so it can never
+/// appear in a report, a tab balance, loyalty points or a stock count.
+model PracticeSale {
+  id         Int      @id @default(autoincrement())
+  totalCents Int      @default(0)
+  data       String   @default("{}")
+  userId     Int?
+  createdAt  DateTime @default(now())
 }

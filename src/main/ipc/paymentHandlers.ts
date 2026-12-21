@@ -4,6 +4,7 @@ import { IPC } from '../../shared/channels'
 import { getActiveProvider } from '../payment/paymentService'
 import { getTerminalConfigDTO, terminalTest } from '../payment/terminalService'
 import { assertLicenseAllows } from '../license/licenseRuntime'
+import { isPracticeMode } from '../practice/practice'
 import { friendlyErrorMessage } from '../../shared/license'
 import type {
   ChargeOptions,
@@ -79,5 +80,10 @@ export function registerPaymentHandlers(db: PrismaClient): void {
   })
 
   // Existing checkout reads this for `interactionMode`; now backed by the per-register terminal config.
-  ipcMain.handle(IPC.SETTINGS_GET_PAYMENT, () => getTerminalConfigDTO(db))
+  ipcMain.handle(IPC.SETTINGS_GET_PAYMENT, async () => {
+    const config = await getTerminalConfigDTO(db)
+    return isPracticeMode()
+      ? { ...config, provider: 'manual', interactionMode: 'manual', capabilities: null }
+      : config
+  })
 }
