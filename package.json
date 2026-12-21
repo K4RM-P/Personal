@@ -1,7 +1,7 @@
 {
   "name": "vantispos",
   "version": "1.0.0",
-  "description": "VantisPOS — pharmacy point-of-sale desktop application",
+  "description": "VantisPOS \u2014 pharmacy point-of-sale desktop application",
   "main": "./out/main/index.js",
   "author": "Vantis",
   "homepage": "https://electron-vite.org",
@@ -21,7 +21,8 @@
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "node e2e/setupWizard.e2e.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
