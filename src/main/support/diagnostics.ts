@@ -8,6 +8,7 @@ import { getLogDir } from '../logging/logger'
 import { resolveDbFilePath } from '../backup/dbPath'
 import { getLastBackupLog } from '../backup/backupService'
 import { getPrinterConfig } from '../db/queries/settingsQueries'
+import { getDrawerDiagnostics } from '../hardware/drawerQueries'
 import { getTerminalConfigDTO, terminalTest } from '../payment/terminalService'
 import { getLicenseService } from '../license/licenseRuntime'
 import { scrubDiagnostics } from './scrubDiagnostics'
@@ -111,7 +112,8 @@ export async function collectScrubbedDiagnostics(
       },
       // Keyboard-wedge (USB HID) scanners have no driver or connection state to query.
       scanner: { type: 'usb-hid-keyboard-wedge', status: 'no connection state (acts as keyboard)' },
-      paymentTerminal: payment
+      paymentTerminal: payment,
+      cashDrawer: await getDrawerDiagnostics(db).catch(() => undefined)
     },
     database: { sizeBytes: dbSize },
     lastBackup: lastBackup

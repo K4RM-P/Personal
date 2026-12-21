@@ -836,6 +836,7 @@ export interface SupportDiagnostics {
     printer: { type: string; configured: boolean }
     scanner: { type: string; status: string }
     paymentTerminal: { provider: string; environment: string; connected: boolean; message?: string }
+    cashDrawer?: import('./drawer').DrawerDiagnostics
   }
   database: { sizeBytes: number | null }
   lastBackup: { timestamp: string; status: string; error: string | null } | null

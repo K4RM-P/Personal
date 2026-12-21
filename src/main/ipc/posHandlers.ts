@@ -16,6 +16,7 @@ import {
   voidTransaction
 } from '../db/queries/posQueries'
 import { refundTabAmount } from '../db/queries/customerQueries'
+import { drawerAfterSale } from '../hardware/drawerTriggers'
 import { log } from '../logging/logger'
 import { requireManager } from '../auth/session'
 import { assertLicenseAllows } from '../license/licenseRuntime'
@@ -72,6 +73,8 @@ export function registerPosHandlers(db: PrismaClient): void {
     assertLicenseAllows('sale.complete')
     if (isPracticeMode()) return createPracticeSale(db, payload)
     const result = await createTransaction(db, payload)
+    // Open the drawer in the background, before the receipt prints. Never awaited, never fails the sale.
+    drawerAfterSale(db, { id: result.id, tenders: payload?.tenders ?? [] })
     log('SALE_COMPLETED', {
       transactionId: result.id,
       totalCents: result.totalCents,

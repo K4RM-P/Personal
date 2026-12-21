@@ -920,3 +920,19 @@ model PracticeSale {
   userId     Int?
   createdAt  DateTime @default(now())
 }
+
+/// Every cash drawer open (sale, refund, tab payment, no sale, test) and whether it worked.
+model DrawerEvent {
+  id          Int      @id @default(autoincrement())
+  reason      String
+  userId      Int?
+  referenceId String?
+  note        String?
+  transport   String   @default("")
+  ok          Boolean
+  message     String   @default("")
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([reason, createdAt])
+}

@@ -51,6 +51,12 @@ export const IPC = {
   CUSTOMER_IMPORT_CSV: 'customer:importCsv',
 
   // Receipt Printing Channels (Stage 4)
+  DRAWER_GET_CONFIG: 'drawer:getConfig',
+  DRAWER_SAVE_CONFIG: 'drawer:saveConfig',
+  DRAWER_TEST: 'drawer:test',
+  DRAWER_NO_SALE: 'drawer:noSale',
+  DRAWER_NO_SALE_REPORT: 'drawer:noSaleReport',
+  DRAWER_FAILED: 'drawer:failed',
   RECEIPT_PRINT: 'receipt:print',
   RECEIPT_TEST_NETWORK: 'receipt:testNetwork',
   RECEIPT_LIST_PRINTERS: 'receipt:listPrinters',

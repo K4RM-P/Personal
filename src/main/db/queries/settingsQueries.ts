@@ -1,5 +1,11 @@
 import { PrismaClient } from '@prisma/client'
 import type { PrinterConfig, StoreInfo } from '../../../shared/types'
+import {
+  DEFAULT_DRAWER_CONFIG,
+  defaultConnectionFor,
+  parseHexBytes,
+  type DrawerConfig
+} from '../../../shared/drawer'
 import type { ReportEmailInterval, ReportEmailSettingsDTO } from '../../../shared/reportEmail'
 import type { ReportCsvExportSettingsDTO } from '../../../shared/reportCsvExport'
 import { encryptSecret, decryptSecret } from '../../payment/credentialStore'
@@ -541,4 +547,67 @@ export async function saveReportCsvExportSettings(
 
 export async function recordReportCsvExportSent(db: PrismaClient, sentAt: Date): Promise<void> {
   await setSetting(db, 'reportCsvExport.lastExportedAt', sentAt.toISOString())
+}
+
+// ── Cash drawer ─────────────────────────────────────────────────────────────
+
+const DRAWER_KEYS = [
+  'connection',
+  'command',
+  'pin',
+  'onTime',
+  'offTime',
+  'customHex',
+  'openOn',
+  'serialPort',
+  'baudRate'
+] as const
+
+/**
+ * Nothing stored means "never configured": the drawer is then wired to the receipt printer
+ * if one (NETWORK or SYSTEM) is set up, otherwise not connected. Existing installs keep working.
+ */
+export async function getDrawerConfig(db: PrismaClient): Promise<DrawerConfig> {
+  const rows = await db.setting.findMany({ where: { key: { startsWith: 'drawer.' } } })
+  const v: Record<string, string> = {}
+  for (const r of rows) v[r.key.slice(7)] = r.value
+  const num = (key: string, fallback: number): number => {
+    const n = Number(v[key])
+    return v[key] !== undefined && v[key] !== '' && Number.isInteger(n) ? n : fallback
+  }
+  const printer = await getPrinterConfig(db)
+  const d = DEFAULT_DRAWER_CONFIG
+  return {
+    connection: (['printer', 'serial', 'none'] as const).includes(v.connection as never)
+      ? (v.connection as DrawerConfig['connection'])
+      : defaultConnectionFor(printer),
+    command: (['escpos', 'star', 'custom'] as const).includes(v.command as never)
+      ? (v.command as DrawerConfig['command'])
+      : d.command,
+    pin: v.pin === '5' ? 5 : 2,
+    onTime: num('onTime', d.onTime),
+    offTime: num('offTime', d.offTime),
+    customHex: v.customHex ?? '',
+    openOn: (['cash', 'every', 'never'] as const).includes(v.openOn as never)
+      ? (v.openOn as DrawerConfig['openOn'])
+      : d.openOn,
+    serialPort: v.serialPort || d.serialPort,
+    baudRate: num('baudRate', d.baudRate)
+  }
+}
+
+export async function saveDrawerConfig(
+  db: PrismaClient,
+  input: Partial<DrawerConfig>
+): Promise<DrawerConfig> {
+  const next = { ...(await getDrawerConfig(db)), ...input }
+  const byteOk = (n: number): boolean => Number.isInteger(n) && n >= 0 && n <= 255
+  if (!byteOk(next.onTime) || !byteOk(next.offTime))
+    throw new Error('Pulse times must be whole numbers from 0 to 255.')
+  if (next.command === 'custom') parseHexBytes(next.customHex) // throws a plain message
+  if (!/^COM\d{1,3}$/i.test(next.serialPort)) throw new Error('Serial port should look like COM3.')
+  if (!Number.isInteger(next.baudRate) || next.baudRate < 300 || next.baudRate > 115200)
+    throw new Error('Baud rate should be between 300 and 115200.')
+  for (const key of DRAWER_KEYS) await setSetting(db, `drawer.${key}`, String(next[key]))
+  return getDrawerConfig(db)
 }
