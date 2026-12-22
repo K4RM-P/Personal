@@ -77,7 +77,7 @@ jobs:
 
       # Code signing with Azure Artifact Signing turns on only when ALL of the secrets exist.
       # With none of them set the build is unsigned and still succeeds. See docs/code-signing.md.
-      - name: Build installer and publish to GitHub Releases
+      - name: Build installer
         shell: bash
         run: |
           # A tag with a hyphen (v1.4.0-beta.1) is published as a GitHub prerelease.
@@ -99,7 +99,9 @@ jobs:
           else
             echo "Code signing: OFF (no signing secrets)"
           fi
-          npx electron-builder --win --publish always -c.releaseInfo.releaseNotesFile=release-notes.md "${sign[@]}"
+          # Published by the next step. electron-builder uploads files in parallel and can create two
+          # releases for one tag, each with half the files (this happened with v1.0.110).
+          npx electron-builder --win --publish never -c.releaseInfo.releaseNotesFile=release-notes.md "${sign[@]}"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -110,26 +112,29 @@ jobs:
           AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
           AZURE_PUBLISHER_NAME: ${{ vars.AZURE_PUBLISHER_NAME }}
 
-      # Same installer under a fixed name, so
+      # One command, so there is one release: gh uploads every file to a draft, then publishes it.
+      # Pharmacies never see a half-uploaded version.
+      # Vantis-Setup.exe is the same installer under a fixed name, so
       # https://github.com/K4RM-P/Personal/releases/latest/download/Vantis-Setup.exe
-      # always gives the newest version. The versioned file and latest.yml stay untouched,
-      # because electron-updater needs them.
-      - name: Upload Vantis-Setup.exe
+      # always gives the newest version. electron-updater needs the versioned file, its
+      # .blockmap and the .yml manifest.
+      - name: Publish to GitHub Releases
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          installer="$(ls dist/*-setup.exe | head -n 1)"
+          version="${GITHUB_REF_NAME#v}"
+          installer="dist/vantispos-${version}-setup.exe"
           cp "$installer" dist/Vantis-Setup.exe
-          gh release upload "${GITHUB_REF_NAME}" dist/Vantis-Setup.exe --clobber
-          # CSC_LINK: ${{ secrets.CSC_LINK }}
-          # CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-
-      - name: Set release notes on the GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "${GITHUB_REF_NAME}" --notes-file release-notes.md
+          manifests=()
+          for f in dist/*.yml; do
+            case "$(basename "$f")" in builder-*) ;; *) manifests+=("$f") ;; esac
+          done
+          pre=()
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then pre=(--prerelease); fi
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${version}" \
+            --notes-file release-notes.md "${pre[@]}" \
+            "$installer" "${installer}.blockmap" dist/Vantis-Setup.exe "${manifests[@]}"
 
       - name: Verify release assets
         shell: bash
