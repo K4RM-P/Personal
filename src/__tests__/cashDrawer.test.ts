@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execSync } from 'child_process'
+import { runCli } from './helpers/runCli'
 import { mkdtempSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -38,7 +38,7 @@ const url = `file:${join(mkdtempSync(join(tmpdir(), 'vantis-drawer-')), 'drawer.
 const db = new PrismaClient({ datasources: { db: { url } } })
 
 beforeAll(() => {
-  execSync('npx prisma migrate deploy', {
+  runCli(['prisma', 'migrate', 'deploy'], {
     stdio: 'ignore',
     env: { ...process.env, DATABASE_URL: url }
   })

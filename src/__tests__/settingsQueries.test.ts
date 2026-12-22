@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execFileSync } from 'node:child_process'
+import { runCli } from './helpers/runCli'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +15,7 @@ describe('settingsQueries — idle timeout (A15)', () => {
     workDir = mkdtempSync(join(tmpdir(), 'settings-it-'))
     const url = `file:${join(workDir, 'test.db')}`
     const env = { ...process.env, DATABASE_URL: url }
-    execFileSync('npx', ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
+    runCli(['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
       cwd: process.cwd(),
       env,
       stdio: 'pipe'
@@ -25,7 +25,7 @@ describe('settingsQueries — idle timeout (A15)', () => {
 
   afterAll(async () => {
     await prisma?.$disconnect()
-    rmSync(workDir, { recursive: true, force: true })
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   it('defaults to 0 (disabled) when never configured', async () => {

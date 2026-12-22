@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execSync, execFileSync } from 'child_process'
+import { runCli } from './helpers/runCli'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +27,7 @@ describe('customer reports — activity and debt-age warnings', () => {
     })
 
   beforeAll(async () => {
-    execSync('npx prisma migrate deploy', { stdio: 'ignore' })
+    runCli(['prisma', 'migrate', 'deploy'], { stdio: 'ignore' })
     const product = await db.product.upsert({
       where: { sku: 'REPORT-TEST' },
       update: { priceCents: 1000, costCents: 500, name: 'Report test item' },
@@ -138,7 +138,7 @@ describe('getCreditHealth — configurable overdue threshold', () => {
   beforeAll(async () => {
     workDir = mkdtempSync(join(tmpdir(), 'credit-health-it-'))
     const url = `file:${join(workDir, 'test.db')}`
-    execFileSync('npx', ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
+    runCli(['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
       cwd: process.cwd(),
       env: { ...process.env, DATABASE_URL: url },
       stdio: 'pipe'
@@ -164,7 +164,7 @@ describe('getCreditHealth — configurable overdue threshold', () => {
   })
   afterAll(async () => {
     await db.$disconnect()
-    rmSync(workDir, { recursive: true, force: true })
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   it('follows the configured threshold, not a hardcoded 30 days', async () => {

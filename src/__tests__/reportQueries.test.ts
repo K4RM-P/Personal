@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execFileSync } from 'node:child_process'
+import { runCli } from './helpers/runCli'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +31,7 @@ describe('Reports System — MVP Phase 1 Queries', () => {
     const env = { ...process.env, DATABASE_URL: url }
 
     // Build schema and seed minimal data
-    execFileSync('npx', ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
+    runCli(['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
       cwd: process.cwd(),
       env,
       stdio: 'pipe'
@@ -264,7 +264,7 @@ describe('Reports System — MVP Phase 1 Queries', () => {
 
   afterAll(async () => {
     await prisma?.$disconnect()
-    rmSync(workDir, { recursive: true, force: true })
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   // A7 regression: partial refunds (transaction stays COMPLETED, only a

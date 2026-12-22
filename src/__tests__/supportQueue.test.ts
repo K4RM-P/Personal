@@ -50,7 +50,7 @@ const report = {
 
 let dirs: string[] = []
 afterEach(() => {
-  dirs.forEach((d) => rmSync(d, { recursive: true, force: true }))
+  dirs.forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
   dirs = []
 })
 beforeEach(() => {
