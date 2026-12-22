@@ -5,6 +5,7 @@
  * when in doubt, fail OPEN (grace), never closed.
  */
 import type { LicenseBannerKind, LicenseState } from './types'
+import { TRIAL_REASON, trialInfo, type TrialInfo } from './trial'
 
 export const OFFLINE_TOLERANCE_DAYS = 30
 export const NOT_ACTIVATED_GRACE_DAYS = 30
@@ -27,6 +28,9 @@ export interface VerifiedTokenClaims {
   state: LicenseState
   reason: string
   graceEndsAt?: string
+  /** ISO date. Only sent for a free trial (reason 'trial'). */
+  trialEndsAt?: string
+  bookingUrl?: string
   /** unix seconds */
   exp: number
 }
@@ -41,7 +45,7 @@ export interface ResolveLicenseInput {
   now: Date
 }
 
-export interface EffectiveLicense {
+export interface EffectiveLicense extends Partial<TrialInfo> {
   state: LicenseState
   reason: string
   daysLeft: number | null
@@ -110,16 +114,19 @@ export function resolveEffectiveLicense(input: ResolveLicenseInput): EffectiveLi
         daysLeft: validEnd ? daysLeftUntil(validEnd, now) : null,
         graceEndsAt: validEnd ? validEnd.toISOString() : null,
         offline: false,
-        banner: 'billing'
+        // Same grace period either way; only the wording differs once a trial has ended.
+        banner: token.reason === TRIAL_REASON || token.trialEndsAt ? 'trial_ended' : 'billing'
       }
     }
+    const trial = trialInfo(token.reason, token.trialEndsAt, now)
     return {
       state: 'active',
       reason: token.reason,
       daysLeft: null,
       graceEndsAt: null,
       offline: false,
-      banner: 'none'
+      banner: trial ? 'trial' : 'none',
+      ...trial
     }
   }
 

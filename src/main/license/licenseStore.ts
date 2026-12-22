@@ -20,7 +20,8 @@ export const LICENSE_KEYS = {
   deviceId: 'license.deviceId',
   firstLaunchAt: 'license.firstLaunchAt',
   lastSuccessfulCheckAt: 'license.lastSuccessfulCheckAt',
-  portalUrlOverride: 'license.portalUrlOverride'
+  portalUrlOverride: 'license.portalUrlOverride',
+  bookingUrl: 'license.bookingUrl'
 } as const
 
 export function createSettingsLicenseStore(db: PrismaClient): LicenseStore {

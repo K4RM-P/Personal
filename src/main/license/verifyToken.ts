@@ -1,6 +1,7 @@
 import { createPublicKey, verify } from 'node:crypto'
 import type { VerifiedTokenClaims } from '../../shared/license'
 import type { LicenseState } from '../../shared/types'
+import { parseBookingUrl } from '../../shared/links'
 
 export type VerifyFailure =
   'malformed' | 'bad_algorithm' | 'bad_signature' | 'wrong_device' | 'expired' | 'bad_claims'
@@ -72,6 +73,11 @@ export function verifyLicenseToken(
       state: state as LicenseState,
       reason: typeof reason === 'string' ? reason : 'ok',
       graceEndsAt: typeof graceEndsAt === 'string' ? graceEndsAt : undefined,
+      trialEndsAt:
+        typeof payload.trialEndsAt === 'string' && !Number.isNaN(Date.parse(payload.trialEndsAt))
+          ? payload.trialEndsAt
+          : undefined,
+      bookingUrl: parseBookingUrl(payload.bookingUrl),
       exp,
       dev,
       org: typeof payload.org === 'string' ? payload.org : undefined,

@@ -1,7 +1,10 @@
 import * as React from 'react'
 import { AlertTriangle, Info, X } from 'lucide-react'
 import { useLicense } from '../context/LicenseContext'
+import { openExternal } from './HelpLink'
 import { OFFLINE_BANNER_MESSAGE } from '@shared/license'
+import { GET_STARTED_URL } from '@shared/links'
+import { trialMessage } from '@shared/trial'
 import { VANTIS_SUPPORT_EMAIL, VANTIS_SUPPORT_PHONE } from '@shared/vantisContact'
 
 function plural(n: number, word: string): string {
@@ -20,9 +23,16 @@ export function LicenseBanner(): React.JSX.Element | null {
   const restricted = status.banner === 'restricted'
   if (!restricted && dismissedKind === status.banner) return null
 
+  const trial = status.banner === 'trial' || status.banner === 'trial_ended'
   const left = status.daysLeft != null ? ` ${plural(status.daysLeft, 'day')} left.` : ''
   let message: string
   switch (status.banner) {
+    case 'trial':
+      message = trialMessage(status.trialDaysLeft ?? 0)
+      break
+    case 'trial_ended':
+      message = `Your free trial has ended.${left} Everything keeps working for now. Choose your plan in your portal.`
+      break
     case 'offline':
       message = `${OFFLINE_BANNER_MESSAGE}${left}`
       break
@@ -55,11 +65,22 @@ export function LicenseBanner(): React.JSX.Element | null {
         <Icon className="icon-4 mt-0.5 shrink-0" aria-hidden="true" />
         <span>
           {message}{' '}
-          <span className="text-[var(--muted-foreground)]">
-            Questions? {VANTIS_SUPPORT_EMAIL} · {VANTIS_SUPPORT_PHONE}
-          </span>
+          {!trial && (
+            <span className="text-[var(--muted-foreground)]">
+              Questions? {VANTIS_SUPPORT_EMAIL} · {VANTIS_SUPPORT_PHONE}
+            </span>
+          )}
         </span>
       </div>
+      {trial && (
+        <button
+          type="button"
+          onClick={() => openExternal(GET_STARTED_URL)}
+          className="ml-auto min-h-11 shrink-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] px-4 text-sm font-semibold hover:bg-[var(--muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
+        >
+          Choose your plan
+        </button>
+      )}
       {!restricted && (
         <button
           onClick={() => setDismissedKind(status.banner)}
