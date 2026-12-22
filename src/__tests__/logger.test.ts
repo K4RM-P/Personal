@@ -14,7 +14,7 @@ describe('logger', () => {
   })
 
   afterEach(() => {
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   it('creates the log directory and writes JSON-lines entries', () => {
@@ -39,7 +39,7 @@ describe('logger', () => {
 
   it('never throws even if called before initLogger', () => {
     const freshDir = mkdtempSync(join(tmpdir(), 'pos-log-uninit-'))
-    rmSync(freshDir, { recursive: true, force: true })
+    rmSync(freshDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
     // Reset module-level state isn't exposed, so this asserts the documented
     // contract instead: log() is a no-op, never a throw, when logDir unset.
     expect(() => log('ERROR', { message: 'should not throw' })).not.toThrow()

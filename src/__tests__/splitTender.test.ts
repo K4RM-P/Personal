@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execFileSync } from 'node:child_process'
+import { runCli } from './helpers/runCli'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,7 +24,7 @@ describe('general split tender (arbitrary combination of cash/card/e-transfer/ph
     workDir = mkdtempSync(join(tmpdir(), 'split-tender-it-'))
     const url = `file:${join(workDir, 'test.db')}`
     const env = { ...process.env, DATABASE_URL: url }
-    execFileSync('npx', ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
+    runCli(['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
       cwd: process.cwd(),
       env,
       stdio: 'pipe'
@@ -43,7 +43,7 @@ describe('general split tender (arbitrary combination of cash/card/e-transfer/ph
   }, 60_000)
   afterAll(async () => {
     await db?.$disconnect()
-    rmSync(workDir, { recursive: true, force: true })
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   // Test 1: simple two-way split — $5 cash + rest on one card.

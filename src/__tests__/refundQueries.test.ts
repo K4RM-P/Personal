@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execSync } from 'child_process'
+import { runCli } from './helpers/runCli'
 import { createTransaction } from '../main/db/queries/posQueries'
 import { createUser, verifyManagerCredentials } from '../main/db/queries/userQueries'
 import { getSaleDetailsForRefund, processRefund, searchSalesForRefund } from '../main/db/queries/refundQueries'
@@ -18,7 +18,7 @@ describe('refund system', () => {
   let originalPaymentProvider: string | null = null
 
   beforeAll(async () => {
-    execSync('npx prisma migrate deploy', { stdio: 'ignore' })
+    runCli(['prisma', 'migrate', 'deploy'], { stdio: 'ignore' })
     // Force the offline mock processor regardless of whatever provider is
     // configured in this shared dev database, so the CARD refund path is
     // deterministic and never depends on real credentials being on file.

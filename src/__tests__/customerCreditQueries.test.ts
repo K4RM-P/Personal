@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execSync } from 'child_process'
+import { runCli } from './helpers/runCli'
 import {
   addFunds,
   adjustCredit,
@@ -26,7 +26,7 @@ describe('customer credit ledger', () => {
     })
 
   beforeAll(async () => {
-    execSync('npx prisma migrate deploy', { stdio: 'ignore' })
+    runCli(['prisma', 'migrate', 'deploy'], { stdio: 'ignore' })
     const product = await db.product.upsert({
       where: { sku: 'CUSTOMER-TEST' },
       update: { priceCents: 1000, costCents: 500, name: 'Customer test item' },

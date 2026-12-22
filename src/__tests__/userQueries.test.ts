@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execSync } from 'child_process'
+import { runCli } from './helpers/runCli'
 import { hashPassword, verifyPassword } from '../main/auth/password'
 import { setSession, clearSession } from '../main/auth/session'
 import {
@@ -20,7 +20,7 @@ describe('user auth queries', () => {
   const name = (): string => `User ${++n}-${Math.floor(Math.random() * 1e6)}`
 
   beforeAll(async () => {
-    execSync('npx prisma migrate deploy', { stdio: 'ignore' })
+    runCli(['prisma', 'migrate', 'deploy'], { stdio: 'ignore' })
     const product = await db.product.upsert({
       where: { sku: 'USER-TEST' },
       update: {},

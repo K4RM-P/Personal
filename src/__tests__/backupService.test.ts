@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execFileSync } from 'node:child_process'
+import { runCli } from './helpers/runCli'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -33,7 +33,7 @@ describe('data backup system', () => {
     dbFilePath = join(workDir, 'test.db')
     const url = `file:${dbFilePath}`
     const execEnv = { ...process.env, DATABASE_URL: url }
-    execFileSync('npx', ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
+    runCli(['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
       cwd: process.cwd(),
       env: execEnv,
       stdio: 'pipe'
@@ -149,8 +149,8 @@ describe('data backup system', () => {
 
   afterAll(async () => {
     await db?.$disconnect()
-    rmSync(workDir, { recursive: true, force: true })
-    rmSync(driveDir, { recursive: true, force: true })
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    rmSync(driveDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   it('writes all 13 backup files with correct, checksummed, catalogue-free content', async () => {
@@ -278,7 +278,7 @@ describe('data backup system', () => {
         expect(existsSync(first.backupDir)).toBe(true)
         expect(existsSync(second.backupDir)).toBe(true)
       } finally {
-        rmSync(dir, { recursive: true, force: true })
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
       }
     })
 
@@ -330,7 +330,7 @@ describe('data backup system', () => {
         expect(updatedLog).not.toBeNull()
         expect(updatedLog?.status).toBe('EXPIRED_AND_DELETED')
       } finally {
-        rmSync(dir, { recursive: true, force: true })
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
       }
     })
 
@@ -365,8 +365,8 @@ describe('data backup system', () => {
         expect(existsSync(triggerA.backupDir)).toBe(true)
         expect(existsSync(onB.backupDir)).toBe(true) // untouched, drive B
       } finally {
-        rmSync(driveA, { recursive: true, force: true })
-        rmSync(driveB, { recursive: true, force: true })
+        rmSync(driveA, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+        rmSync(driveB, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
       }
     })
   })
@@ -444,7 +444,7 @@ describe('data backup system', () => {
         expect(found[0].backupDir).toBe(backup.backupDir)
         expect(found[0].dataSnapshot.salesCount).toBe(1)
       } finally {
-        rmSync(dir, { recursive: true, force: true })
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
       }
     })
 

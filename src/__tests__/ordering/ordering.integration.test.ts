@@ -127,7 +127,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db?.$disconnect()
-  rmSync(dir, { recursive: true, force: true })
+  rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 })
 
 describe('migration on an existing install', () => {
@@ -154,7 +154,7 @@ describe('migration on an existing install', () => {
       zeroStockDays: 0
     })
     await upgraded.$disconnect()
-    rmSync(old, { recursive: true, force: true })
+    rmSync(old, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 })
 

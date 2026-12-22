@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { execFileSync } from 'node:child_process'
+import { runCli } from './helpers/runCli'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -100,7 +100,7 @@ beforeAll(async () => {
   const dbPath = join(workDir, 'test.db')
   const url = `file:${dbPath}`
 
-  execFileSync('npx', ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
+  runCli(['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
     cwd: process.cwd(),
     env: { ...process.env, DATABASE_URL: url },
     stdio: 'pipe'
@@ -123,7 +123,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await db?.$disconnect()
-  rmSync(workDir, { recursive: true, force: true })
+  rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
 })
 
 const noop = (): void => undefined

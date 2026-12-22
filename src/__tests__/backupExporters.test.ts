@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execFileSync } from 'node:child_process'
+import { runCli } from './helpers/runCli'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,7 +21,7 @@ describe('backup exporters — new file set', () => {
     const url = `file:${join(workDir, 'test.db')}`
     const env = { ...process.env, DATABASE_URL: url }
 
-    execFileSync('npx', ['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
+    runCli(['prisma', 'db', 'push', '--skip-generate', '--accept-data-loss'], {
       cwd: process.cwd(),
       env,
       stdio: 'pipe'
@@ -33,7 +33,7 @@ describe('backup exporters — new file set', () => {
 
   afterAll(async () => {
     await db?.$disconnect()
-    rmSync(workDir, { recursive: true, force: true })
+    rmSync(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   it('exportSettings excludes any *Enc secret key', async () => {

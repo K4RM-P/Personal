@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PrismaClient } from '@prisma/client'
-import { execSync } from 'child_process'
+import { runCli } from './helpers/runCli'
 import { addFunds, adjustCredit, createCustomer, getCustomerDebtBreakdown } from '../main/db/queries/customerQueries'
 import { createTransaction } from '../main/db/queries/posQueries'
 
@@ -17,7 +17,7 @@ describe('debt settlement (bring in outstanding balance)', () => {
     })
 
   beforeAll(async () => {
-    execSync('npx prisma migrate deploy', { stdio: 'ignore' })
+    runCli(['prisma', 'migrate', 'deploy'], { stdio: 'ignore' })
     const product = await db.product.upsert({
       where: { sku: 'DEBT-SETTLE-TEST' },
       update: { priceCents: 4000, costCents: 2000, name: 'Debt test item' },
