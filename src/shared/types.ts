@@ -788,7 +788,8 @@ export interface UpdatedToast {
 export type LicenseState = 'active' | 'grace' | 'restricted'
 
 /** Which banner (if any) the renderer should show for the effective license state. */
-export type LicenseBannerKind = 'none' | 'offline' | 'billing' | 'not_activated' | 'restricted'
+export type LicenseBannerKind =
+  'none' | 'offline' | 'billing' | 'not_activated' | 'restricted' | 'trial' | 'trial_ended'
 
 export interface LicenseStatusDto {
   state: LicenseState
@@ -800,6 +801,12 @@ export interface LicenseStatusDto {
   /** True when the device couldn't verify with Vantis and is running on the offline allowance. */
   offline: boolean
   banner: LicenseBannerKind
+  /** Free trial details, present only while a trial is running. */
+  trialEndsAt?: string
+  trialDaysLeft?: number
+  trialReminder?: boolean
+  /** Booking link from the license token or the portal, when Vantis has set one. */
+  bookingUrl?: string
   hasKey: boolean
   /** Last 4 characters of the license key only — the full key is never sent to the renderer. */
   keyLast4: string | null

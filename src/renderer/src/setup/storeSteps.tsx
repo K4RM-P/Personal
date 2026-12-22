@@ -11,6 +11,7 @@ import type {
 import { DRAWER_DRIVER_TIP } from '@shared/drawer'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import { Alert } from '../components/ui/Alert'
+import { BookCallLink } from '../components/BookCallLink'
 import { Card } from '../components/ui/Card'
 import { McKessonCatalogTab } from '../components/McKessonCatalogTab'
 import { PaymentSettingsCard } from '../components/PaymentSettingsCard'
@@ -193,6 +194,9 @@ export function HardwareStep({ nav }: { nav: StepNav }): React.JSX.Element {
   const [printers, setPrinters] = React.useState<SystemPrinterInfo[]>([])
   const [printer, setPrinter] = React.useState<PrinterConfig>({ type: 'PDF', port: 9100 })
   const [printMessage, setPrintMessage] = React.useState<string | null>(null)
+  const [printFailed, setPrintFailed] = React.useState(false)
+  const [scanFailed, setScanFailed] = React.useState(false)
+  const [terminalFailed, setTerminalFailed] = React.useState(false)
   const [scan, setScan] = React.useState('')
   const [scanned, setScanned] = React.useState<string | null>(null)
   const [displays, setDisplays] = React.useState(1)
@@ -206,12 +210,15 @@ export function HardwareStep({ nav }: { nav: StepNav }): React.JSX.Element {
 
   const testPrint = async (): Promise<void> => {
     setPrintMessage('Printing…')
+    setPrintFailed(false)
     try {
       await window.api.settings.savePrinter(printer)
       const r = await window.api.setup.testReceipt()
       setPrintMessage(r.message)
       if (r.success) mark('printer')
+      else setPrintFailed(true)
     } catch (err) {
+      setPrintFailed(true)
       setPrintMessage(errorText(err))
     }
   }
@@ -321,13 +328,19 @@ export function HardwareStep({ nav }: { nav: StepNav }): React.JSX.Element {
           Print a test receipt
         </button>
         {printMessage && <p className="text-sm">{printMessage}</p>}
+        {printFailed && <BookCallLink />}
       </HardwareCard>
 
       <HardwareCard title="Barcode scanner" status={status.scanner} onSkip={() => toggleSkip('scanner')}>
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            if (scan.trim().length < 4) return
+            if (scan.trim().length < 4) {
+              setScanFailed(true)
+              setScan('')
+              return
+            }
+            setScanFailed(false)
             setScanned(scan.trim())
             setScan('')
             mark('scanner')
@@ -335,7 +348,15 @@ export function HardwareStep({ nav }: { nav: StepNav }): React.JSX.Element {
         >
           <Field label="Scan any barcode now" value={scan} onChange={(e) => setScan(e.target.value)} />
         </form>
-        {scanned && <Alert variant="success">Scanner works. Read: {scanned}</Alert>}
+        {scanned && !scanFailed && (
+          <Alert variant="success">Scanner works. Read: {scanned}</Alert>
+        )}
+        {scanFailed && (
+          <div>
+            <p className="text-sm">That did not read as a barcode. Try scanning again.</p>
+            <BookCallLink />
+          </div>
+        )}
       </HardwareCard>
 
       <HardwareCard title="Cash drawer" status={status.drawer} onSkip={() => toggleSkip('drawer')}>
@@ -393,6 +414,7 @@ export function HardwareStep({ nav }: { nav: StepNav }): React.JSX.Element {
             )}
             {pin5Tried && <p>{DRAWER_DRIVER_TIP}</p>}
             <p>You can also skip this for now and set it up later in Settings.</p>
+            <BookCallLink />
           </div>
         )}
       </HardwareCard>
@@ -402,7 +424,8 @@ export function HardwareStep({ nav }: { nav: StepNav }): React.JSX.Element {
           No connected terminal? Leave it on the manual option: you key the amount into your card
           machine and record the result.
         </p>
-        <PaymentSettingsCard />
+        <PaymentSettingsCard onTestResult={(ok) => setTerminalFailed(!ok)} />
+        {terminalFailed && <BookCallLink />}
         <button type="button" className={secondaryButton} onClick={() => mark('terminal')}>
           My payment terminal is set
         </button>

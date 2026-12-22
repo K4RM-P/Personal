@@ -6,6 +6,7 @@ import {
   resolveEffectiveLicense,
   type VerifiedTokenClaims
 } from '../../shared/license'
+import { parseBookingUrl } from '../../shared/links'
 import type {
   LicenseActivateResult,
   LicenseCheckResult,
@@ -38,7 +39,7 @@ export interface LicenseServiceDeps {
 }
 
 type CallResult =
-  | { kind: 'token'; token: string }
+  | { kind: 'token'; token: string; bookingUrl?: string }
   | { kind: 'not_activated' }
   | { kind: 'error'; code: string; message: string }
 
@@ -83,6 +84,8 @@ export class LicenseService {
   private lastCheckedAt: Date | null = null
   private lastCheckError: string | null = null
   private portalOverride: string | null = null
+  /** Booking link sent beside the token (portal config). The signed claim wins over it. */
+  private portalBookingUrl: string | undefined
   private checking = false
   private pendingCheck = false
   private timers: ReturnType<typeof setInterval>[] = []
@@ -120,6 +123,8 @@ export class LicenseService {
 
       const override = await store.get(LICENSE_KEYS.portalUrlOverride)
       this.portalOverride = override || null
+
+      this.portalBookingUrl = parseBookingUrl(await store.get(LICENSE_KEYS.bookingUrl))
 
       const keyEnc = await store.get(LICENSE_KEYS.keyEnc)
       if (keyEnc) {
@@ -185,8 +190,9 @@ export class LicenseService {
   }
 
   getStatus(): LicenseStatusDto {
+    const token = this.verifiedClaims()
     const eff = resolveEffectiveLicense({
-      token: this.verifiedClaims(),
+      token,
       lastSuccessfulCheckAt: this.lastSuccessfulCheckAt,
       firstLaunchAt: this.firstLaunchAt,
       hasKey: !!this.keyPlain,
@@ -194,6 +200,7 @@ export class LicenseService {
     })
     return {
       ...eff,
+      bookingUrl: token?.bookingUrl ?? this.portalBookingUrl,
       hasKey: !!this.keyPlain,
       keyLast4: this.keyPlain ? this.keyPlain.slice(-4) : null,
       deviceId: this.deviceId,
@@ -242,7 +249,7 @@ export class LicenseService {
         // non-JSON error body
       }
       if (res.status === 200 && typeof json.token === 'string') {
-        return { kind: 'token', token: json.token }
+        return { kind: 'token', token: json.token, bookingUrl: parseBookingUrl(json.bookingUrl) }
       }
       const err = (json.error ?? {}) as { code?: string; message?: string }
       if (res.status === 404 && err.code === 'device_not_activated') {
@@ -258,7 +265,7 @@ export class LicenseService {
   }
 
   /** Verifies a server-issued token and, if good, persists it and records the check. */
-  private async acceptToken(token: string): Promise<boolean> {
+  private async acceptToken(token: string, bookingUrl?: string): Promise<boolean> {
     const res = verifyLicenseToken(token, {
       publicKeyBase64: this.deps.publicKeyBase64,
       deviceId: this.deviceId,
@@ -271,7 +278,9 @@ export class LicenseService {
     this.token = token
     this.lastSuccessfulCheckAt = this.deps.now()
     this.lastCheckError = null
+    this.portalBookingUrl = bookingUrl
     try {
+      await this.deps.store.set(LICENSE_KEYS.bookingUrl, bookingUrl ?? '')
       await this.deps.store.set(
         LICENSE_KEYS.lastSuccessfulCheckAt,
         this.lastSuccessfulCheckAt.toISOString()
@@ -315,7 +324,7 @@ export class LicenseService {
     this.broadcast()
     try {
       const result = await this.post('/api/license/activate', this.activateBody())
-      if (result.kind === 'token' && (await this.acceptToken(result.token))) {
+      if (result.kind === 'token' && (await this.acceptToken(result.token, result.bookingUrl))) {
         await this.deps.store.set(LICENSE_KEYS.keyEnc, this.deps.codec.encrypt(key))
         this.lastCheckedAt = this.deps.now()
         this.deps.log?.('license_activated', { keyLast4: key.slice(-4) })
@@ -369,7 +378,7 @@ export class LicenseService {
       }
       this.lastCheckedAt = this.deps.now()
       if (result.kind === 'token') {
-        if (!(await this.acceptToken(result.token)))
+        if (!(await this.acceptToken(result.token, result.bookingUrl)))
           this.lastCheckError = friendlyError('invalid_token')
       } else {
         // Offline / server errors / invalid key: record only; state is never downgraded here.

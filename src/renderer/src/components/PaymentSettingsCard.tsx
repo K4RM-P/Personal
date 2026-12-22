@@ -41,7 +41,12 @@ function Field(props: {
   )
 }
 
-export function PaymentSettingsCard(): React.JSX.Element {
+export function PaymentSettingsCard({
+  onTestResult
+}: {
+  /** Told whether each connection test worked, so the setup wizard can offer help. */
+  onTestResult?: (ok: boolean) => void
+} = {}): React.JSX.Element {
   const [cfg, setCfg] = React.useState<TerminalConfigViewDTO | null>(null)
   const [provider, setProvider] = React.useState<ProviderValue>('manual')
   const [environment, setEnvironment] = React.useState<'sandbox' | 'production'>('sandbox')
@@ -115,9 +120,15 @@ export function PaymentSettingsCard(): React.JSX.Element {
 
   const test = () =>
     run('test', async () => {
-      if (!(await save(true))) return
-      const s = await window.api.terminal.test()
-      setStatus(s)
+      let ok = false
+      try {
+        if (!(await save(true))) return
+        const s = await window.api.terminal.test()
+        setStatus(s)
+        ok = s.connected
+      } finally {
+        onTestResult?.(ok)
+      }
     })
 
   const pair = (extra: Record<string, string>) =>

@@ -14,6 +14,8 @@ Compact JWS, `alg: EdDSA` (Ed25519), `typ: JWT`, header `kid: "v1"`.
 | `state` | `"active" \| "grace" \| "restricted"` | output of `computeLicenseStatus` |
 | `graceEndsAt` | string (ISO-8601 UTC), optional | present when `state` is `grace` (or `restricted` after a grace that ended) |
 | `reason` | string | machine reason: `ok`, `trialing`, `payment_failed`, `subscription_canceled`, `manual_paid_through_passed`, `no_active_subscription`, `unknown_status`, `override_force_active`, `override_force_restricted`, … |
+| `trialEndsAt` | string (ISO-8601 UTC), optional | sent with `reason: "trial"` while an organization is on a free trial. The POS shows the days left and a reminder on the last three days |
+| `bookingUrl` | string (https URL), optional | where "Book a call" goes. The POS falls back to the website contact page |
 | `iat` | number (unix s) | issued at |
 | `exp` | number (unix s) | `iat + 7 days` |
 
@@ -30,7 +32,8 @@ Verification (POS): verify signature with the embedded public key, `dev` matches
 
 ## POST /api/license/activate
 Request: `{ "licenseKey": "VNTS-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", "deviceId": "<uuid>", "deviceName": "string<=100", "os": "string<=100", "appVersion": "string<=40" }`
-Creates/updates the `devices` row for (license, deviceId). Response `200 { "token": "<jwt>" }`.
+Creates/updates the `devices` row for (license, deviceId). Response `200 { "token": "<jwt>", "bookingUrl"?: "https://..." }`.
+`bookingUrl` beside the token is an unsigned alternative to the claim; the claim wins. Unknown claims and fields are ignored by the POS.
 
 ## POST /api/license/check
 Request: `{ "licenseKey", "deviceId", "appVersion" }`. Device must already be activated, else `404 device_not_activated` (POS then calls activate).

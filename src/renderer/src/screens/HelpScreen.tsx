@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { LifeBuoy } from 'lucide-react'
 import { HELP_PAGES, type HelpSlug } from '@shared/help'
+import { BookCallLink } from '../components/BookCallLink'
 import { HelpLink } from '../components/HelpLink'
 import { OPEN_REPORT_PROBLEM_EVENT } from '../components/SupportHost'
 import { Card, CardHeader, CardTitle } from '../components/ui/Card'
@@ -21,6 +22,14 @@ export function HelpScreen(): React.JSX.Element {
             </div>
           ))}
         </div>
+      </Card>
+
+      <Card className="space-y-2">
+        <CardTitle>Book a call</CardTitle>
+        <p className="text-sm">
+          Pick a time and Vantis will walk you through it. Opens in your browser.
+        </p>
+        <BookCallLink>Book a call with Vantis</BookCallLink>
       </Card>
 
       <Card className="space-y-3">

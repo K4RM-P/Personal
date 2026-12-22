@@ -1,0 +1,46 @@
+@import '../renderer/src/index.css';
+@source '../renderer/src';
+@source '.';
+
+/* The banner takes 40px at the top; the app fills the rest of the window. */
+.demo-banner {
+  height: 40px;
+}
+/* The transform makes full-screen panels and pop-ups position themselves inside this box. */
+#root {
+  position: fixed;
+  inset: 40px 0 0;
+  overflow: auto;
+  transform: translateZ(0);
+}
+#root .h-screen {
+  height: calc(100vh - 40px);
+}
+#root .min-h-screen {
+  min-height: calc(100vh - 40px);
+}
+
+/* Room for the icon inside search boxes. index.css means to do this, but a comment there ends
+   early and browsers drop the rule. */
+.input.pl-9 {
+  padding-left: calc(2.25rem * var(--pos-density-scale));
+}
+
+/* Keeps every menu item in view on a laptop, so visitors see all of the app. */
+@media (min-width: 768px) {
+  #root header {
+    gap: 10px;
+  }
+  #root header nav {
+    gap: 0;
+  }
+  #root header button {
+    font-size: 13px;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  #root header svg {
+    width: 16px;
+    height: 16px;
+  }
+}

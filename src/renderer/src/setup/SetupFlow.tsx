@@ -9,6 +9,7 @@ import {
   type StepResult
 } from '@shared/setup'
 import type { HelpSlug } from '@shared/help'
+import { BookCallLink } from '../components/BookCallLink'
 import { CustomerImport } from '../components/CustomerImport'
 import { PracticeToggle } from '../components/PracticeMode'
 import { Card } from '../components/ui/Card'
@@ -90,6 +91,7 @@ function DoneStep({
       <p className="text-sm text-[var(--muted-foreground)]">
         You can run any of these again from Settings.
       </p>
+      <BookCallLink />
     </StepFrame>
   )
 }

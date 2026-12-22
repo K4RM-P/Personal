@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'fs'
 import type { PrismaClient } from '@prisma/client'
 import { IPC } from '../../shared/channels'
 import { HELP_BASE_URL } from '../../shared/help'
+import { DEFAULT_BOOKING_URL, GET_STARTED_URL } from '../../shared/links'
 import { TEMPLATE_CSV, type ImportMapping } from '../../shared/customerImport'
 import type { PricingMode, SetupState } from '../../shared/setup'
 import type { PricingTier } from '../../shared/pricingEngine'
@@ -33,8 +34,14 @@ import { verifyBackupFolder } from '../backup/backupService'
 import { buildSampleTransaction } from './receiptHandlers'
 
 /** Only Vantis pages (and the configured portal) may be opened in the browser. */
-export function isAllowedExternalUrl(url: string, portalUrl: string | null): boolean {
+export function isAllowedExternalUrl(
+  url: string,
+  portalUrl: string | null,
+  bookingUrl?: string
+): boolean {
   if (url.startsWith(HELP_BASE_URL)) return true
+  if (url === GET_STARTED_URL || url === DEFAULT_BOOKING_URL) return true
+  if (bookingUrl && url === bookingUrl) return true
   try {
     return !!portalUrl && new URL(url).origin === new URL(portalUrl).origin
   } catch {
@@ -71,7 +78,14 @@ export function registerSetupHandlers(db: PrismaClient): void {
   )
 
   ipcMain.handle(IPC.SYSTEM_OPEN_EXTERNAL, async (_e, url: string) => {
-    if (!isAllowedExternalUrl(url, getLicenseService()?.getPortalUrl() ?? null))
+    const license = getLicenseService()
+    if (
+      !isAllowedExternalUrl(
+        url,
+        license?.getPortalUrl() ?? null,
+        license?.getStatus().bookingUrl
+      )
+    )
       throw new Error('That link cannot be opened.')
     await shell.openExternal(url)
   })

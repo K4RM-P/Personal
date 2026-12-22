@@ -4,6 +4,7 @@ import type { AuthUser, LicenseStatusDto, StoreInfo } from '@shared/types'
 import { formatLicenseKeyTyping, isCompleteLicenseKey } from '@shared/setup'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import { Alert } from '../components/ui/Alert'
+import { BookCallLink } from '../components/BookCallLink'
 import { openExternal } from '../components/HelpLink'
 import { Field, StepFrame, errorText, secondaryButton, type StepNav } from './ui'
 
@@ -25,6 +26,7 @@ export function WelcomeStep({ nav }: { nav: StepNav }): React.JSX.Element {
         Have your license key and an internet connection ready. Your supplier catalogue file helps,
         but you can add it later.
       </p>
+      <BookCallLink />
     </StepFrame>
   )
 }
