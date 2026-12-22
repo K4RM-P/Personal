@@ -1,6 +1,6 @@
 {
   "name": "vantispos",
-  "version": "1.0.109",
+  "version": "1.0.110",
   "description": "VantisPOS — pharmacy point-of-sale desktop application",
   "main": "./out/main/index.js",
   "author": "Vantis",
