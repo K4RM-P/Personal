@@ -381,6 +381,27 @@ export interface BackupLogSummary {
 }
 
 /** Google Drive backup, as shown in Settings. Times are ISO strings, '' when there is none. */
+/** The daily backup to the chosen USB drive or folder. */
+export interface DailyBackupStatus {
+  enabled: boolean
+  /** Local time of day, "HH:MM" (24-hour). */
+  time: string
+  /** Name of the chosen drive or folder, or '' when none is chosen. */
+  driveName: string
+  /** The chosen drive or folder can be reached right now. */
+  driveConnected: boolean
+  /** Last daily backup that was copied AND read back. */
+  lastBackupAt: string
+  lastError: string
+  /** When the next backup is due. In the past when one is overdue, '' when off. */
+  nextRunAt: string
+  running: boolean
+  /** Why daily backups are on hold (Practice mode), or ''. */
+  paused: string
+  /** Shown to managers on every screen, or ''. */
+  warning: string
+}
+
 export interface DriveBackupStatus {
   /** False when this build has no Google credentials. */
   available: boolean
@@ -653,8 +674,6 @@ export interface DashboardData {
   creditHealth: CreditHealthSummary | null
   alerts: AlertsSummary
 }
-
-export type ReportExportFormat = 'csv'
 
 // ---------------------------------------------------------------------------
 // Payment (Stage 5) — provider-agnostic types shared across the IPC boundary

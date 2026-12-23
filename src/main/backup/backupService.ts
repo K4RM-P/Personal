@@ -10,7 +10,8 @@ import {
   statSync,
   writeFileSync
 } from 'fs'
-import { join } from 'path'
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
+import { basename, join } from 'path'
 import { sha256File } from './checksum'
 import {
   exportSales,
@@ -65,7 +66,7 @@ export interface BackupEnv {
   hostname: string
 }
 
-/** Extras for a backup made only to be uploaded (Google Drive). */
+/** Extras for a backup made on this computer first (Google Drive and the daily backup). */
 export interface BackupStaging {
   /** Awaited between the heavy steps, so the work can wait for a sale to finish. */
   beforeStep?: () => Promise<void>
@@ -426,6 +427,67 @@ export async function verifyBackupFolder(
   } catch {
     return { ok: false, filesChecked: 0, message: 'The backup could not be read back.' }
   }
+}
+
+const UNFINISHED_PREFIX = '.vantis-unfinished-'
+
+/**
+ * Copies a backup made with `staging` to the chosen drive, one file at a time without blocking the
+ * app. The copy is read back and checked before it gets its real name, so a pulled-out drive can
+ * never leave a folder that looks like a good backup. Returns the finished folder.
+ */
+export async function saveStagedBackup(
+  db: PrismaClient,
+  staged: BackupRunResult,
+  args: { drivePath: string; driveName: string; initiatedByUserId: number },
+  beforeStep: () => Promise<void>
+): Promise<string> {
+  const { drivePath } = args
+  const name = basename(staged.backupDir)
+  const unfinished = join(drivePath, UNFINISHED_PREFIX + name)
+  const finished = join(drivePath, name)
+  try {
+    for (const entry of readdirSync(drivePath))
+      if (entry.startsWith(UNFINISHED_PREFIX))
+        await rm(join(drivePath, entry), { recursive: true, force: true })
+    await mkdir(unfinished)
+    for (const file of staged.files) {
+      await beforeStep()
+      await copyFile(join(staged.backupDir, file.name), join(unfinished, file.name))
+    }
+    const metadataPath = join(unfinished, 'backup-metadata.json')
+    const metadata = JSON.parse(await readFile(metadataPath, 'utf-8'))
+    await writeFile(
+      metadataPath,
+      JSON.stringify({ ...metadata, backupLocation: finished }, null, 2)
+    )
+    await beforeStep()
+    const check = await verifyBackupFolder(unfinished)
+    if (!check.ok) throw new Error(check.message)
+    // On Windows a virus scanner can hold the new files open for a moment.
+    for (let tries = 1; ; tries++) {
+      try {
+        await rename(unfinished, finished)
+        break
+      } catch (error) {
+        if (tries === 5) throw error
+        await new Promise((r) => setTimeout(r, 1000))
+      }
+    }
+
+    await insertBackupLog(db, {
+      ...args,
+      backupPath: finished,
+      backupSizeBytes: staged.files.reduce((sum, f) => sum + f.sizeBytes, 0),
+      dataSnapshot: metadata.dataSnapshot,
+      status: 'SUCCESS'
+    })
+  } catch (error) {
+    await rm(unfinished, { recursive: true, force: true }).catch(() => undefined)
+    throw error
+  }
+  await cleanupExpiredBackups(db, drivePath)
+  return finished
 }
 
 export async function restoreBackup(

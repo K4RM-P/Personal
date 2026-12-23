@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { Eye } from 'lucide-react'
 import { Card } from './ui/Card'
-import { VANTIS_SUPPORT_EMAIL, VANTIS_SUPPORT_PHONE } from '@shared/vantisContact'
+import { VANTIS_SUPPORT_EMAIL } from '@shared/vantisContact'
 import { useLicense } from '../context/LicenseContext'
 
 /** Full explanation shown on Checkout in read-only mode (nothing is hidden or deleted). */
@@ -47,9 +47,8 @@ export function LicenseRestrictedPage(): React.JSX.Element {
           </div>
         </div>
         <p className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--muted)] p-3 text-sm text-[var(--foreground)]">
-          Your data is safe and nothing has been deleted. To switch back to full access, contact
-          Vantis at {VANTIS_SUPPORT_EMAIL} or {VANTIS_SUPPORT_PHONE}. A Manager can also check again
-          in Settings → License.
+          Your data is safe and nothing has been deleted. To switch back to full access, email
+          Vantis at {VANTIS_SUPPORT_EMAIL}. A Manager can also check again in Settings → License.
         </p>
       </Card>
     </div>

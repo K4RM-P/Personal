@@ -19,6 +19,8 @@ import { ReportCsvExportSettingsCard } from '../components/ReportCsvExportSettin
 import { UpdateSettingsCard } from '../components/UpdateSettingsCard'
 import { LicenseSettingsCard } from '../components/LicenseSettingsCard'
 import { BackupModal } from '../components/BackupModal'
+import { DailyBackupSettings } from '../components/DailyBackupSettings'
+import { DRIVE_BACKUP_CHANGED_EVENT } from '../hooks/useDriveBackupStatus'
 import { GoogleDriveBackupCard } from '../components/GoogleDriveBackupCard'
 import { RestoreBackupModal } from '../components/RestoreBackupModal'
 import { DeleteAllDataModal } from '../components/DeleteAllDataModal'
@@ -110,7 +112,8 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
     'external drive',
     'usb drive',
     'logout backup',
-    'auto-backup'
+    'auto-backup',
+    'daily backup'
   ],
   storeInfo: [
     'store information',
@@ -179,7 +182,7 @@ const SECTION_KEYWORDS: Record<string, string[]> = {
     'customer tab',
     'store credit'
   ],
-  reportingSnapshot: ['reporting', 'reports', 'dashboard', 'csv', 'xlsx', 'export'],
+  reportingSnapshot: ['reporting', 'reports', 'dashboard', 'csv', 'excel', 'export'],
   reportEmail: [
     'report email',
     'scheduled reports',
@@ -213,7 +216,7 @@ const TIER_LABELS: Record<SettingsTier, { title: string; description: string }> 
   },
   compliance: {
     title: 'Compliance & modules',
-    description: 'Reference information and one-time module toggles.'
+    description: 'What Vantis covers today, and one-time module toggles.'
   },
   system: {
     title: 'System',
@@ -297,6 +300,7 @@ export function SettingsScreen() {
     try {
       await window.api.backup.saveDrivePath(drivePath, driveName)
       setBackupDestination({ drivePath, driveName })
+      window.dispatchEvent(new Event(DRIVE_BACKUP_CHANGED_EVENT))
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to save backup destination.')
     } finally {
@@ -972,8 +976,8 @@ export function SettingsScreen() {
                       Backup destination (USB drive)
                     </p>
                     <p className="text-[var(--muted-foreground)]">
-                      Manual Backup Now writes straight here. When a new backup finishes, the
-                      previous one on this drive is deleted automatically.
+                      Manual Backup Now and the daily backup write here. Backups on this drive are
+                      deleted once they are more than 30 days old.
                     </p>
                   </div>
 
@@ -1068,15 +1072,7 @@ export function SettingsScreen() {
                     onCheckedChange={(v) => void handleTogglePromptOnLogout(v)}
                   />
                 </div>
-                <div className="flex items-center justify-between rounded-[var(--radius)] border border-[var(--border)] bg-[var(--muted)] p-3 opacity-60">
-                  <div>
-                    <p className="font-semibold text-[var(--foreground)]">
-                      Auto-backup daily at 18:00
-                    </p>
-                    <p className="text-[var(--muted-foreground)]">Phase 2 — not yet available.</p>
-                  </div>
-                  <Switch checked={false} onCheckedChange={() => undefined} disabled />
-                </div>
+                <DailyBackupSettings />
               </div>
             </Card>
           )}
@@ -1412,34 +1408,21 @@ export function SettingsScreen() {
               <CardHeader>
                 <CardTitle>Compliance & Operations</CardTitle>
                 <CardDescription>
-                  Rx lookup, aging reports, signature capture, PSE checks, DSCSA scan, and FSA/HSA
-                  eligibility are available from the tills.
+                  Vantis does not have prescription or compliance tools yet. Keep using your
+                  dispensary software and your current process for them.
                 </CardDescription>
               </CardHeader>
               <div className="space-y-3 mt-4 text-sm text-[var(--foreground)]">
                 <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--muted)] p-3">
-                  <p className="font-semibold text-[var(--foreground)]">
-                    Rx lookup / pickup status
-                  </p>
-                  <p className="text-[var(--muted-foreground)]">
-                    Search by patient, Rx number, or drug name from the register to confirm pickup
-                    state and outstanding balance.
-                  </p>
-                </div>
-                <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--muted)] p-3">
-                  <p className="font-semibold text-[var(--foreground)]">
-                    Compliance export & audit trail
-                  </p>
-                  <p className="text-[var(--muted-foreground)]">
-                    Every override, PSE event, and ledger adjustment is logged with user/station
-                    metadata and exportable for review.
-                  </p>
-                </div>
-                <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--muted)] p-3">
-                  <p className="font-semibold text-[var(--foreground)]">Backup & restore</p>
-                  <p className="text-[var(--muted-foreground)]">
-                    Prompted on logout and available on demand — see Data Backup above.
-                  </p>
+                  <p className="font-semibold text-[var(--foreground)]">Not available yet</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-[var(--muted-foreground)]">
+                    <li>Rx lookup, pickup status and lists of prescriptions waiting for pickup</li>
+                    <li>Signature capture</li>
+                    <li>Pseudoephedrine (PSE) limit checks</li>
+                    <li>DSCSA barcode scans</li>
+                    <li>FSA/HSA eligibility checks</li>
+                    <li>Compliance log and export</li>
+                  </ul>
                 </div>
               </div>
             </Card>
@@ -1450,8 +1433,7 @@ export function SettingsScreen() {
               <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--card)] p-4">
                 <h3 className="text-base font-semibold text-[var(--foreground)]">Feature Flags</h3>
                 <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-                  Payments, compliance, and optional modules are grouped to keep setup
-                  plain-language and predictable.
+                  Turn optional parts of Vantis on or off.
                 </p>
               </div>
               <div className="grid gap-4">
@@ -1521,8 +1503,7 @@ export function SettingsScreen() {
                   <CardHeader>
                     <CardTitle>Reporting Snapshot</CardTitle>
                     <CardDescription>
-                      A simple owner dashboard and export-ready analytics are now wired to the
-                      shared reporting layer.
+                      The Reports tab has an owner dashboard and reports you can export.
                     </CardDescription>
                   </CardHeader>
                   <div className="space-y-3 text-sm text-[var(--foreground)]">
@@ -1534,9 +1515,9 @@ export function SettingsScreen() {
                       </p>
                     </div>
                     <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--muted)] p-3">
-                      <p className="font-semibold text-[var(--foreground)]">CSV/XLSX exports</p>
+                      <p className="font-semibold text-[var(--foreground)]">CSV exports</p>
                       <p className="text-[var(--muted-foreground)]">
-                        Export report data for accountants without a proprietary format lock-in.
+                        Save a report as a CSV file. Excel and other spreadsheet programs open it.
                       </p>
                     </div>
                   </div>

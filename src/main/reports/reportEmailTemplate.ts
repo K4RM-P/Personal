@@ -25,7 +25,7 @@ function resolvePeriod(
   const toDate = localDateString(yesterday)
 
   if (interval === 'DAILY') {
-    return { fromDate: toDate, toDate, label: `Daily digest — ${toDate}` }
+    return { fromDate: toDate, toDate, label: `Daily digest: ${toDate}` }
   }
   if (interval === 'WEEKLY') {
     const from = new Date(yesterday)
@@ -33,7 +33,7 @@ function resolvePeriod(
     return {
       fromDate: localDateString(from),
       toDate,
-      label: `Weekly digest — ${localDateString(from)} to ${toDate}`
+      label: `Weekly digest: ${localDateString(from)} to ${toDate}`
     }
   }
   // MONTHLY — the full previous calendar month.
@@ -42,7 +42,7 @@ function resolvePeriod(
   return {
     fromDate: localDateString(monthStart),
     toDate: localDateString(monthEnd),
-    label: `Monthly digest — ${localDateString(monthStart)} to ${localDateString(monthEnd)}`
+    label: `Monthly digest: ${localDateString(monthStart)} to ${localDateString(monthEnd)}`
   }
 }
 
@@ -138,11 +138,12 @@ export async function buildReportEmailDigest(
         ? `<div style="${styles.section}">
       <h2 style="${styles.h2}">Daily Breakdown</h2>
       ${table(
-        ['Date', 'Transactions', 'Gross', 'Net', 'Margin'],
+        ['Date', 'Transactions', 'Gross', 'Returns', 'Net', 'Margin'],
         daily.map((d) => [
           d.date,
           String(d.transactionCount),
           formatCurrency(d.grossCents),
+          formatCurrency(d.returnsCents),
           formatCurrency(d.netCents),
           `${d.marginPercent.toFixed(1)}%`
         ])
@@ -199,6 +200,9 @@ export async function buildReportEmailDigest(
           String(c.voidsCount)
         ])
       )}
+      <p style="font-size:12px;color:#6b7280;margin-top:8px;">
+        Refunds count on the day they were given and come off the original cashier's total.
+      </p>
     </div>
 
     <div style="${styles.section}">
@@ -237,5 +241,5 @@ export async function buildReportEmailDigest(
 </body>
 </html>`
 
-  return { subject: `${store.name} — ${label}`, html }
+  return { subject: `${store.name}: ${label}`, html }
 }

@@ -8,6 +8,18 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { cn } from '../lib/utils'
 import { formatCurrency } from '@shared/formatCurrency'
 import { buildCompleteProductSalesCsv } from '@shared/completeProductSalesCsv'
+import {
+  cashierTotalsCsv,
+  customerActivityCsv,
+  customerDebtCsv,
+  dailySalesCsv,
+  formatPercent,
+  inventoryCsv,
+  slowItemsCsv,
+  tenderCsv,
+  topItemsCsv,
+  type CsvTable
+} from '@shared/salesReportCsv'
 import type {
   DashboardData,
   SalesSummary,
@@ -98,10 +110,6 @@ function SortableTh<T>({
       </button>
     </th>
   )
-}
-
-function formatPercent(value: number): string {
-  return `${value >= 0 ? '' : '-'}${Math.abs(value).toFixed(1)}%`
 }
 
 function todayStr(): string {
@@ -200,7 +208,7 @@ function csvEscape(value: string | number | null | undefined): string {
   return str
 }
 
-function downloadCsv(filename: string, headers: string[], rows: string[][]): void {
+function downloadCsv(filename: string, { headers, rows }: CsvTable): void {
   const now = new Date()
   const header = `# Report: ${filename}\n# Generated: ${now.toISOString()}\n`
   const csv = [
@@ -483,50 +491,16 @@ function SalesReportsPage(): React.JSX.Element {
               downloadCsvText('sales-products', csv)
               return
             }
-            const csvRows = (() => {
-              if (subTab === 'daily')
-                return dailySales.map((r) => [
-                  r.date,
-                  String(r.transactionCount),
-                  String(r.grossCents),
-                  String(r.returnsCents),
-                  String(r.netCents),
-                  formatPercent(r.marginPercent)
-                ])
-              if (subTab === 'tender')
-                return tenderData.map((r) => [
-                  r.tender,
-                  String(r.amountCents),
-                  formatPercent(r.percent)
-                ])
-              if (subTab === 'top')
-                return topItems.map((r) => [
-                  r.name,
-                  r.sku,
-                  String(r.quantity),
-                  String(r.revenueCents),
-                  formatPercent(r.marginPercent)
-                ])
-              if (subTab === 'slow')
-                return slowItems.map((r) => [
-                  r.name,
-                  r.sku,
-                  String(r.quantitySold),
-                  String(r.currentOnHand)
-                ])
-              // 'products' is handled by the early return above.
-              return []
-            })()
-            const csvHeaders = (() => {
-              if (subTab === 'daily')
-                return ['Date', 'Transactions', 'Gross', 'Returns', 'Net', 'Margin%']
-              if (subTab === 'tender') return ['Tender', 'Amount', '%']
-              if (subTab === 'top') return ['Item', 'SKU', 'Qty', 'Revenue', 'Margin%']
-              if (subTab === 'slow') return ['Item', 'SKU', 'Qty Sold', 'On Hand']
-              // 'products' is handled by the early return above.
-              return []
-            })()
-            downloadCsv(`sales-${subTab}`, csvHeaders, csvRows)
+            downloadCsv(
+              `sales-${subTab}`,
+              subTab === 'daily'
+                ? dailySalesCsv(dailySales)
+                : subTab === 'tender'
+                  ? tenderCsv(tenderData)
+                  : subTab === 'top'
+                    ? topItemsCsv(topItems)
+                    : slowItemsCsv(slowItems)
+            )
           }}
           className={cn(
             'min-h-11 rounded-[var(--radius)] bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
@@ -604,7 +578,8 @@ function DailySalesTable({ rows }: { rows: DailySalesRow[] }): React.JSX.Element
       <CardHeader>
         <CardTitle>Daily Sales</CardTitle>
         <CardDescription>
-          Click a column to sort. Defaults to date, most recent first.
+          Refunds count on the day they were given. The cost of refunded goods stays with the sale.
+          Click a column to sort.
         </CardDescription>
       </CardHeader>
       <div className="overflow-x-auto">
@@ -694,8 +669,9 @@ function CompleteProductSalesTable({
       <CardHeader>
         <CardTitle>Complete Products Sales Report</CardTitle>
         <CardDescription>
-          Every product line item sold, one row per line. Debt-financed products appear on the date
-          their tab was fully paid off, not the original sale date. Click a column to sort.
+          Every product line sold, one row per line. Refunds have their own rows on the day they
+          were given. A partial refund is shared across the lines of its sale. Products put on a tab
+          appear on the date the tab was fully paid off. Click a column to sort.
           {sortedAll.length > DISPLAY_CAP &&
             ` Showing the first ${DISPLAY_CAP.toLocaleString()} of ${sortedAll.length.toLocaleString()} — use Export CSV for the full list.`}
         </CardDescription>
@@ -983,24 +959,7 @@ function InventoryReportsPage(): React.JSX.Element {
         </div>
         {valuation && (
           <button
-            onClick={() => {
-              const headers = ['Category', 'Items', 'Cost Value', 'Retail Value', 'Variance%']
-              const rows = valuation.rows.map((r) => [
-                r.category,
-                String(r.itemCount),
-                String(r.costValueCents),
-                String(r.retailValueCents),
-                formatPercent(r.variancePercent)
-              ])
-              rows.push([
-                'TOTAL',
-                String(valuation.totalItemCount),
-                String(valuation.totalCostValueCents),
-                String(valuation.totalRetailValueCents),
-                formatPercent(valuation.totalVariancePercent)
-              ])
-              downloadCsv('inventory-valuation', headers, rows)
-            }}
+            onClick={() => downloadCsv('inventory-valuation', inventoryCsv(valuation))}
             className={cn(
               'min-h-11 rounded-[var(--radius)] bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
               FOCUS_RING
@@ -1147,27 +1106,7 @@ function CashierReportsPage(): React.JSX.Element {
           </p>
         </div>
         <button
-          onClick={() => {
-            const headers = [
-              'Cashier',
-              'Transactions',
-              'Total Sales',
-              'Avg Trans',
-              'Discounts',
-              'Voids',
-              'Void Amt'
-            ]
-            const rows = cashiers.map((r) => [
-              r.cashierName,
-              String(r.transactionCount),
-              String(r.totalSalesCents),
-              String(r.avgTransactionCents),
-              String(r.discountsCents),
-              String(r.voidsCount),
-              String(r.voidsCents)
-            ])
-            downloadCsv('cashier-totals', headers, rows)
-          }}
+          onClick={() => downloadCsv('cashier-totals', cashierTotalsCsv(cashiers))}
           className={cn(
             'min-h-11 rounded-[var(--radius)] bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
             FOCUS_RING
@@ -1247,7 +1186,8 @@ function CashierTotalsTable({ rows }: { rows: CashierTotalRow[] }): React.JSX.El
       <CardHeader>
         <CardTitle>Cashier Totals</CardTitle>
         <CardDescription>
-          Per-cashier transaction summary for reconciliation. Click a column to sort.
+          Total Sales is after refunds, which count on the day they were given and against the
+          cashier who made the sale. Click a column to sort.
         </CardDescription>
       </CardHeader>
       <div className="overflow-x-auto">
@@ -1518,30 +1458,11 @@ function CustomerReportsPage(): React.JSX.Element {
           </p>
         </div>
         <button
-          onClick={() => {
-            if (subTab === 'active') {
-              downloadCsv(
-                'customers-active',
-                ['Customer', 'Transactions', 'Total Spent'],
-                activity.map((r) => [
-                  r.customerName,
-                  String(r.transactionCount),
-                  String(r.totalSpentCents)
-                ])
-              )
-            } else {
-              downloadCsv(
-                'customers-debt',
-                ['Customer', 'Balance Owed', 'Oldest Debt', 'Days Overdue'],
-                (debtReport?.byBalance ?? []).map((r) => [
-                  r.customerName,
-                  String(r.balanceOwedCents),
-                  r.oldestDebtDate,
-                  String(r.daysOverdue)
-                ])
-              )
-            }
-          }}
+          onClick={() =>
+            subTab === 'active'
+              ? downloadCsv('customers-active', customerActivityCsv(activity))
+              : downloadCsv('customers-debt', customerDebtCsv(debtReport?.byBalance ?? []))
+          }
           className={cn(
             'min-h-11 rounded-[var(--radius)] bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--primary-foreground)] hover:bg-[var(--primary-hover)]',
             FOCUS_RING

@@ -16,7 +16,7 @@ import type {
   CustomerDebtRow,
   CompleteProductSaleRow
 } from '../../../shared/types'
-import type { Transaction, TransactionItem } from '@prisma/client'
+import type { Prisma, Transaction, TransactionItem } from '@prisma/client'
 import { getCreditSettings } from './customerQueries'
 
 // ---------------------------------------------------------------------------
@@ -116,6 +116,67 @@ export function parseDate(value: string | undefined | null): Date {
 // Voids and manual adjustments are included in totals without special handling.
 // ---------------------------------------------------------------------------
 
+const SALE_STATUSES = ['COMPLETED', 'REFUNDED']
+
+/**
+ * THE refund rule, used by every report, CSV and the report email:
+ *
+ * - A sale counts in full on the day it was made, even if it is refunded later.
+ * - Each completed refund, full or partial, comes off sales on the day it was given.
+ * - The cost of the goods stays with the sale. Vantis does not put refunded items back in stock,
+ *   so a refund comes straight off margin and never reduces cost or units sold.
+ * - Refunds belong to the cashier and customer of the original sale.
+ * - A voided sale does not count, and neither do its refunds.
+ */
+async function getRefundsGiven(db: PrismaClient, from: Date, to: Date) {
+  return db.refund.findMany({
+    where: {
+      createdAt: { gte: from, lte: to },
+      status: 'COMPLETED',
+      transaction: { status: { in: SALE_STATUSES } }
+    },
+    select: {
+      amountCents: true,
+      type: true,
+      createdAt: true,
+      transaction: { select: { cashierId: true, userId: true, customerId: true } }
+    }
+  })
+}
+
+/** Completed refunds of these sales (or given in this period), each with the sale's product lines. */
+async function getItemRefunds(db: PrismaClient, where: Prisma.RefundWhereInput) {
+  const matching = await db.refund.findMany({
+    where: {
+      AND: [{ status: 'COMPLETED', transaction: { status: { in: SALE_STATUSES } } }, where]
+    },
+    select: { id: true, transactionId: true }
+  })
+  if (matching.length === 0) return []
+  const wanted = new Set(matching.map((r) => r.id))
+  const sales = await db.transaction.findMany({
+    where: { id: { in: [...new Set(matching.map((r) => r.transactionId))] } },
+    include: {
+      items: { where: { lineType: 'PRODUCT', isVoided: false }, include: { product: true } },
+      refunds: { where: { status: 'COMPLETED' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }
+    }
+  })
+  return sales.flatMap((sale) => {
+    let refundedBefore = 0
+    return sale.refunds.flatMap((refund) => {
+      const before = refundedBefore
+      refundedBefore += refund.amountCents
+      if (!wanted.has(refund.id) || sale.totalCents <= 0) return []
+      // Refunds are recorded per sale, not per item, so each line gives back its share. Rounding
+      // the running total means a fully refunded line always ends at exactly zero.
+      const shareOf = (cents: number): number =>
+        Math.round((cents * (before + refund.amountCents)) / sale.totalCents) -
+        Math.round((cents * before) / sale.totalCents)
+      return [{ sale, refund, shareOf }]
+    })
+  })
+}
+
 /**
  * Sales summary for a date range: gross, net, COGS, margin, transaction count,
  * average transaction value, and new vs. repeat customers.
@@ -146,7 +207,7 @@ export async function getDailySalesSummary(
     db.transaction.findMany({
       where: {
         createdAt: { gte: from, lte: to },
-        status: { in: ['COMPLETED', 'REFUNDED'] }
+        status: { in: SALE_STATUSES }
       },
       select: {
         totalCents: true,
@@ -154,13 +215,7 @@ export async function getDailySalesSummary(
         items: { select: { isVoided: true, costCents: true, quantity: true } }
       }
     }),
-    db.refund.findMany({
-      where: {
-        createdAt: { gte: from, lte: to },
-        status: 'COMPLETED'
-      },
-      select: { amountCents: true }
-    })
+    getRefundsGiven(db, from, to)
   ])
 
   let grossCents = 0
@@ -178,7 +233,7 @@ export async function getDailySalesSummary(
     }
   }
 
-  const returnsCents = -refunds.reduce((sum, r) => sum + r.amountCents, 0)
+  const returnsCents = refunds.reduce((sum, r) => sum - r.amountCents, 0)
 
   const netCents = grossCents + returnsCents
   const marginCents = netCents - cogsCents
@@ -226,8 +281,8 @@ export async function getDailySalesSummary(
 }
 
 /**
- * Top items by revenue in a date range, ranked descending.
- * Joins with Product for name, category, cost, retail. Computes margin per item.
+ * Top items by revenue in a date range, ranked descending. Revenue is after refunds given in the
+ * period; units and cost are as sold (see the refund rule above).
  */
 export async function getTopItems(
   db: PrismaClient,
@@ -242,59 +297,63 @@ export async function getTopItems(
   const from = startOfDay(parseDate(fromDate))
   const to = endOfDay(parseDate(toDate))
 
-  const grouped = await db.transactionItem.groupBy({
-    by: ['productId'],
-    where: {
-      isVoided: false,
-      // DEBT_SETTLEMENT lines have no productId — not a real item to rank.
-      productId: { not: null },
-      transaction: {
-        createdAt: { gte: from, lte: to },
-        status: { in: ['COMPLETED', 'REFUNDED'] }
-      }
-    },
-    _sum: {
-      quantity: true,
-      totalCents: true
-    },
-    orderBy: {
-      _sum: { totalCents: 'desc' }
-    },
-    take: limit
-  })
+  const [grouped, refunds] = await Promise.all([
+    // Grouped by cost as well, so margin uses the cost at the time of each sale.
+    db.transactionItem.groupBy({
+      by: ['productId', 'costCents'],
+      where: {
+        isVoided: false,
+        // DEBT_SETTLEMENT lines have no productId, so they are not items to rank.
+        productId: { not: null },
+        transaction: {
+          createdAt: { gte: from, lte: to },
+          status: { in: SALE_STATUSES }
+        }
+      },
+      _sum: { quantity: true, totalCents: true }
+    }),
+    getItemRefunds(db, { createdAt: { gte: from, lte: to } })
+  ])
 
-  if (grouped.length === 0) {
-    setCached(cacheKey, [])
-    return []
+  const totals = new Map<number, { quantity: number; revenueCents: number; cogsCents: number }>()
+  for (const g of grouped) {
+    if (g.productId === null) continue
+    const entry = totals.get(g.productId) ?? { quantity: 0, revenueCents: 0, cogsCents: 0 }
+    const quantity = g._sum.quantity ?? 0
+    entry.quantity += quantity
+    entry.revenueCents += g._sum.totalCents ?? 0
+    entry.cogsCents += g.costCents * quantity
+    totals.set(g.productId, entry)
+  }
+  for (const { sale, shareOf } of refunds) {
+    for (const item of sale.items) {
+      // Items only refunded (not sold) in the period are not top sellers, so they are left out.
+      const entry = item.productId === null ? undefined : totals.get(item.productId)
+      if (entry) entry.revenueCents -= shareOf(item.totalCents)
+    }
   }
 
-  const groupedWithProduct = grouped.filter(
-    (g): g is typeof g & { productId: number } => g.productId !== null
-  )
-  const productIds = groupedWithProduct.map((g) => g.productId)
-  const products = await db.product.findMany({ where: { id: { in: productIds } } })
+  const ranked = [...totals.entries()]
+    .sort(([, a], [, b]) => b.revenueCents - a.revenueCents)
+    .slice(0, limit)
+  const products = await db.product.findMany({ where: { id: { in: ranked.map(([id]) => id) } } })
   const productMap = new Map(products.map((p) => [p.id, p]))
 
-  const result: TopItemRow[] = groupedWithProduct.map((g) => {
-    const product = productMap.get(g.productId)
-    const quantity = g._sum.quantity ?? 0
-    const revenueCents = g._sum.totalCents ?? 0
-    const costCents = product?.costCents ?? 0
-    const cogsCents = costCents * quantity
+  const result: TopItemRow[] = ranked.map(([productId, { quantity, revenueCents, cogsCents }]) => {
+    const product = productMap.get(productId)
     const marginCents = revenueCents - cogsCents
-    const marginPercent = revenueCents > 0 ? (marginCents / revenueCents) * 100 : 0
     return {
-      productId: g.productId,
+      productId,
       name: product?.name ?? 'Unknown',
       sku: product?.sku ?? '',
       category: product?.categoryCode ?? null,
-      costCents,
+      costCents: product?.costCents ?? 0,
       retailCents: product?.priceCents ?? 0,
       quantity,
       revenueCents,
       cogsCents,
       marginCents,
-      marginPercent
+      marginPercent: revenueCents > 0 ? (marginCents / revenueCents) * 100 : 0
     }
   })
 
@@ -337,7 +396,7 @@ export async function getSlowItems(
       productId: { not: null },
       transaction: {
         createdAt: { gte: from, lte: to },
-        status: { in: ['COMPLETED', 'REFUNDED'] }
+        status: { in: SALE_STATUSES }
       }
     },
     _sum: { quantity: true }
@@ -359,7 +418,7 @@ export async function getSlowItems(
         isVoided: false,
         transaction: {
           createdAt: { gte: from, lte: to },
-          status: { in: ['COMPLETED', 'REFUNDED'] }
+          status: { in: SALE_STATUSES }
         }
       },
       select: {
@@ -416,13 +475,20 @@ export async function getDailySalesBreakdown(
   const from = startOfDay(parseDate(fromDate))
   const to = endOfDay(parseDate(toDate))
 
-  const transactions = await db.transaction.findMany({
-    where: {
-      createdAt: { gte: from, lte: to },
-      status: { in: ['COMPLETED', 'REFUNDED'] }
-    },
-    include: { items: true }
-  })
+  const [transactions, refunds] = await Promise.all([
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: from, lte: to },
+        status: { in: SALE_STATUSES }
+      },
+      select: {
+        createdAt: true,
+        totalCents: true,
+        items: { select: { isVoided: true, costCents: true, quantity: true } }
+      }
+    }),
+    getRefundsGiven(db, from, to)
+  ])
 
   const byDate = new Map<
     string,
@@ -433,28 +499,29 @@ export async function getDailySalesBreakdown(
       cogsCents: number
     }
   >()
-
-  for (const tx of transactions) {
-    const dateKey = localDateString(tx.createdAt)
-    const entry = byDate.get(dateKey) ?? {
+  const dayOf = (date: Date) => {
+    const key = localDateString(date)
+    const entry = byDate.get(key) ?? {
       transactionCount: 0,
       grossCents: 0,
       returnsCents: 0,
       cogsCents: 0
     }
+    byDate.set(key, entry)
+    return entry
+  }
+
+  for (const tx of transactions) {
+    const entry = dayOf(tx.createdAt)
     entry.transactionCount++
-    const isReturn = tx.status === 'REFUNDED' || tx.saleType === 'RETURN'
-    if (isReturn) {
-      entry.returnsCents -= tx.totalCents
-    } else {
-      entry.grossCents += tx.totalCents
-    }
+    entry.grossCents += tx.totalCents
     for (const item of tx.items) {
       if (item.isVoided) continue
       entry.cogsCents += item.costCents * item.quantity
     }
-    byDate.set(dateKey, entry)
   }
+  // A day with a refund but no sales still gets a row.
+  for (const refund of refunds) dayOf(refund.createdAt).returnsCents -= refund.amountCents
 
   const result: DailySalesRow[] = Array.from(byDate.entries())
     .map(([date, data]) => {
@@ -479,8 +546,8 @@ export async function getDailySalesBreakdown(
 }
 
 /**
- * Sales by tender type: cash, card, pharmacy credit, points redeemed.
- * Each row has the amount in cents and percentage of net sales.
+ * Sales by tender type. Each row has the amount in cents and percentage of net sales. A refund
+ * comes off the tender it was paid back with, which can differ from how the sale was paid.
  */
 export async function getSalesByTender(
   db: PrismaClient,
@@ -494,54 +561,56 @@ export async function getSalesByTender(
   const from = startOfDay(parseDate(fromDate))
   const to = endOfDay(parseDate(toDate))
 
-  const transactions = await db.transaction.findMany({
-    where: {
-      createdAt: { gte: from, lte: to },
-      status: { in: ['COMPLETED', 'REFUNDED'] }
-    }
-  })
+  const [transactions, refunds] = await Promise.all([
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: from, lte: to },
+        status: { in: SALE_STATUSES }
+      },
+      include: { tenders: { select: { method: true, amountCents: true } } }
+    }),
+    getRefundsGiven(db, from, to)
+  ])
 
-  let cashCents = 0
-  let cardCents = 0
-  let creditCents = 0
-  const pointsCents = 0
+  const byTender = { CASH: 0, CARD: 0, E_TRANSFER: 0, PHARMACY_CREDIT: 0 }
 
   for (const tx of transactions) {
-    const isReturn = tx.status === 'REFUNDED' || tx.saleType === 'RETURN'
-    const sign = isReturn ? -1 : 1
+    if (tx.tenders.length > 0) {
+      for (const t of tx.tenders) byTender[t.method] += t.amountCents
+      continue
+    }
+    // Sales from before tender lines were saved only have the totals on the sale itself.
     const tabAmount = tx.tabAmountCents ?? 0
     const nonTabAmount = tx.totalCents - tabAmount
-
-    if (tx.tenderType === 'CASH') {
-      cashCents += sign * nonTabAmount
-    } else if (tx.tenderType === 'CARD') {
-      cardCents += sign * nonTabAmount
-    } else if (tx.tenderType === 'SPLIT') {
-      const cashPortion = Math.max(0, tx.tenderedCents - tx.changeCents)
-      const cardPortion = Math.max(0, nonTabAmount - cashPortion)
-      cashCents += sign * cashPortion
-      cardCents += sign * cardPortion
-    }
-    if (tabAmount > 0) {
-      creditCents += sign * tabAmount
+    byTender.PHARMACY_CREDIT += tabAmount
+    if (tx.tenderType === 'SPLIT') {
+      const cashPortion = Math.min(nonTabAmount, Math.max(0, tx.tenderedCents - tx.changeCents))
+      byTender.CASH += cashPortion
+      byTender.CARD += nonTabAmount - cashPortion
+    } else if (
+      tx.tenderType === 'CASH' ||
+      tx.tenderType === 'CARD' ||
+      tx.tenderType === 'E_TRANSFER'
+    ) {
+      byTender[tx.tenderType] += nonTabAmount
     }
   }
+  for (const r of refunds) {
+    byTender[r.type === 'TAB_CREDIT' ? 'PHARMACY_CREDIT' : r.type] -= r.amountCents
+  }
 
-  const total = cashCents + cardCents + creditCents + pointsCents
-
+  const total = Object.values(byTender).reduce((sum, cents) => sum + cents, 0)
+  const row = (tender: string, amountCents: number): TenderBreakdownRow => ({
+    tender,
+    amountCents,
+    percent: total > 0 ? (amountCents / total) * 100 : 0
+  })
   const result: TenderBreakdownRow[] = [
-    { tender: 'Cash', amountCents: cashCents, percent: total > 0 ? (cashCents / total) * 100 : 0 },
-    { tender: 'Card', amountCents: cardCents, percent: total > 0 ? (cardCents / total) * 100 : 0 },
-    {
-      tender: 'Pharmacy Credit',
-      amountCents: creditCents,
-      percent: total > 0 ? (creditCents / total) * 100 : 0
-    },
-    {
-      tender: 'Points Redeemed',
-      amountCents: pointsCents,
-      percent: total > 0 ? (pointsCents / total) * 100 : 0
-    }
+    row('Cash', byTender.CASH),
+    row('Card', byTender.CARD),
+    row('E-Transfer', byTender.E_TRANSFER),
+    row('Pharmacy Credit', byTender.PHARMACY_CREDIT),
+    row('Points Redeemed', 0)
   ]
 
   setCached(cacheKey, result)
@@ -549,7 +618,7 @@ export async function getSalesByTender(
 }
 
 /**
- * Cashier totals for reconciliation: per-user transaction count, total sales,
+ * Cashier totals for reconciliation: per-user transaction count, total sales after refunds,
  * average transaction, discounts issued, and voids issued.
  */
 export async function getCashierTotals(
@@ -564,11 +633,14 @@ export async function getCashierTotals(
   const from = startOfDay(parseDate(fromDate))
   const to = endOfDay(parseDate(toDate))
 
-  const transactions = await db.transaction.findMany({
-    where: {
-      createdAt: { gte: from, lte: to }
-    }
-  })
+  const [transactions, refunds] = await Promise.all([
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: from, lte: to }
+      }
+    }),
+    getRefundsGiven(db, from, to)
+  ])
 
   const byUser = new Map<
     number,
@@ -580,11 +652,10 @@ export async function getCashierTotals(
       voidsCents: number
     }
   >()
-
-  for (const tx of transactions) {
+  const cashierOf = (sale: { cashierId: number | null; userId: number | null }) => {
     // Prefer cashierId: it has no FK cascade, so it survives user deletion and
     // keeps historical sales attributed to the original cashier's id.
-    const key = tx.cashierId ?? tx.userId ?? 0
+    const key = sale.cashierId ?? sale.userId ?? 0
     const entry = byUser.get(key) ?? {
       transactionCount: 0,
       totalSalesCents: 0,
@@ -592,27 +663,32 @@ export async function getCashierTotals(
       voidsCount: 0,
       voidsCents: 0
     }
+    byUser.set(key, entry)
+    return entry
+  }
 
+  for (const tx of transactions) {
+    const entry = cashierOf(tx)
     if (tx.status === 'VOIDED') {
       entry.voidsCount++
       entry.voidsCents += tx.totalCents
-    } else if (tx.status === 'COMPLETED' || tx.status === 'REFUNDED') {
+    } else if (SALE_STATUSES.includes(tx.status)) {
       entry.transactionCount++
-      const isReturn = tx.status === 'REFUNDED' || tx.saleType === 'RETURN'
-      entry.totalSalesCents += isReturn ? -tx.totalCents : tx.totalCents
-      if (tx.discountApplied) {
-        entry.discountsCents += tx.discountApplied
-      }
+      entry.totalSalesCents += tx.totalCents
+      entry.discountsCents += tx.discountApplied ?? 0
     }
-    byUser.set(key, entry)
   }
+  for (const r of refunds) cashierOf(r.transaction).totalSalesCents -= r.amountCents
 
   const userIds = Array.from(byUser.keys()).filter((id) => id !== 0)
   // Only id + name are used below — avoid pulling passwordHash and other
   // unused columns for every cashier on every cashier-totals report.
   const users =
     userIds.length > 0
-      ? await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } })
+      ? await db.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, fullName: true }
+        })
       : []
   const userMap = new Map(users.map((u) => [u.id, u.fullName]))
 
@@ -794,14 +870,17 @@ export async function getCustomerActivityReport(
   const from = startOfDay(parseDate(fromDate))
   const to = endOfDay(parseDate(toDate))
 
-  const transactions = await db.transaction.findMany({
-    where: {
-      createdAt: { gte: from, lte: to },
-      status: { in: ['COMPLETED', 'REFUNDED'] },
-      customerId: { not: null }
-    },
-    select: { customerId: true, totalCents: true }
-  })
+  const [transactions, refunds] = await Promise.all([
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: from, lte: to },
+        status: { in: SALE_STATUSES },
+        customerId: { not: null }
+      },
+      select: { customerId: true, totalCents: true }
+    }),
+    getRefundsGiven(db, from, to)
+  ])
 
   const byCustomer = new Map<number, { transactionCount: number; totalSpentCents: number }>()
   for (const tx of transactions) {
@@ -810,6 +889,10 @@ export async function getCustomerActivityReport(
     existing.transactionCount++
     existing.totalSpentCents += tx.totalCents
     byCustomer.set(tx.customerId, existing)
+  }
+  for (const r of refunds) {
+    const customer = byCustomer.get(r.transaction.customerId ?? 0)
+    if (customer) customer.totalSpentCents -= r.amountCents
   }
 
   const customerIds = Array.from(byCustomer.keys())
@@ -1096,36 +1179,50 @@ function buildCompleteProductSaleRows(
   })
 }
 
+type ItemRefund = Awaited<ReturnType<typeof getItemRefunds>>[number]
+
+/** One row per product line given back by a refund. No units and no cost: see the refund rule. */
+function buildRefundRows(
+  { sale, shareOf }: ItemRefund,
+  reportDate: Date
+): CompleteProductSaleRow[] {
+  const hstCentsByItem = apportionHstCents(sale, sale.items)
+  return sale.items.flatMap((item, i) => {
+    const priceCents = shareOf(item.totalCents)
+    const hstCents = shareOf(hstCentsByItem[i])
+    if (priceCents === 0 && hstCents === 0) return []
+    return {
+      date: localDateString(reportDate),
+      receiptNumber: sale.receiptNumber,
+      productName: `Refund: ${item.product?.name ?? 'Unknown'}`,
+      quantity: 0,
+      supplierCostCents: 0,
+      retailCostCents: 0,
+      discountCents: 0,
+      hstCents: 0 - hstCents,
+      totalPriceCents: 0 - priceCents,
+      profitCents: hstCents - priceCents
+    }
+  })
+}
+
 /**
- * Finds every SALE_CHARGE (tab/credit sale) that became fully paid off within
- * [from, to], and returns report rows for the *original* sale's PRODUCT items,
- * dated to the payoff date rather than the original sale date — a debt-financed
- * product only counts as "sold" once the customer has actually paid for it.
+ * When each of these customers' tab sales (SALE_CHARGE) became fully paid off, by sale id. Sales
+ * still owing are left out.
  *
  * Same FIFO debit/credit offsetting as `getCustomerDebtBreakdown`
  * (customerQueries.ts), but instead of returning what's still outstanding,
  * this tracks the moment each debit's `remainingCents` reaches exactly 0.
  */
-async function getDebtPayoffAttributedSales(
+async function getDebtPayoffDates(
   db: PrismaClient,
-  from: Date,
-  to: Date
-): Promise<CompleteProductSaleRow[]> {
-  // Only customers with a credit-side entry in range could have zeroed a debt in range.
-  const candidates = await db.creditLedgerEntry.findMany({
-    where: { createdAt: { gte: from, lte: to }, amountCents: { gt: 0 } },
-    select: { customerId: true },
-    distinct: ['customerId']
-  })
-  if (candidates.length === 0) return []
+  customerIds: number[]
+): Promise<Map<string, Date>> {
+  const payoffs = new Map<string, Date>()
+  if (customerIds.length === 0) return payoffs
 
-  const zeroedTransactionIds: { transactionId: string; payoffDate: Date }[] = []
-
-  // One batched query for all candidate customers' ledger histories, instead
-  // of a findMany per customer inside the loop (N+1).
-  const candidateIds = candidates.map((c) => c.customerId)
   const allLedgerEntries = await db.creditLedgerEntry.findMany({
-    where: { customerId: { in: candidateIds } },
+    where: { customerId: { in: customerIds } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]
   })
   const ledgerEntriesByCustomer = new Map<number, typeof allLedgerEntries>()
@@ -1135,11 +1232,8 @@ async function getDebtPayoffAttributedSales(
     else ledgerEntriesByCustomer.set(entry.customerId, [entry])
   }
 
-  for (const { customerId } of candidates) {
-    const ledgerEntries = ledgerEntriesByCustomer.get(customerId) ?? []
-
-    type DebitRecord = { remainingCents: number; transactionId: string | null }
-    const outstanding: DebitRecord[] = []
+  for (const ledgerEntries of ledgerEntriesByCustomer.values()) {
+    const outstanding: { remainingCents: number; transactionId: string | null }[] = []
     let creditBalance = 0
 
     for (const entry of ledgerEntries) {
@@ -1165,46 +1259,21 @@ async function getDebtPayoffAttributedSales(
         const offset = Math.min(creditRemaining, debit.remainingCents)
         debit.remainingCents -= offset
         creditRemaining -= offset
-        if (
-          debit.remainingCents === 0 &&
-          debit.transactionId &&
-          entry.createdAt >= from &&
-          entry.createdAt <= to
-        ) {
-          zeroedTransactionIds.push({
-            transactionId: debit.transactionId,
-            payoffDate: entry.createdAt
-          })
+        if (debit.remainingCents === 0 && debit.transactionId) {
+          payoffs.set(debit.transactionId, entry.createdAt)
         }
       }
       creditBalance += creditRemaining
     }
   }
-
-  if (zeroedTransactionIds.length === 0) return []
-
-  const transactions = await db.transaction.findMany({
-    where: { id: { in: zeroedTransactionIds.map((z) => z.transactionId) } },
-    include: {
-      items: { where: { lineType: 'PRODUCT', isVoided: false }, include: { product: true } }
-    }
-  })
-  const txById = new Map(transactions.map((t) => [t.id, t]))
-
-  const rows: CompleteProductSaleRow[] = []
-  for (const { transactionId, payoffDate } of zeroedTransactionIds) {
-    const tx = txById.get(transactionId)
-    if (!tx || tx.items.length === 0) continue
-    rows.push(...buildCompleteProductSaleRows(tx, tx.items, payoffDate))
-  }
-  return rows
+  return payoffs
 }
 
 /**
- * One row per PRODUCT line item sold in [fromDate, toDate], for a full,
- * exportable product-level sales report. Debt-financed items (transactions
- * with a non-zero `tabAmountCents`) are excluded here and instead surface via
- * `getDebtPayoffAttributedSales`, dated to when their debt was fully paid off.
+ * One row per PRODUCT line item sold in [fromDate, toDate], plus one per line given back by a
+ * refund, for a full, exportable product-level sales report. Sales put on a tab (non-zero
+ * `tabAmountCents`) are dated to the day the tab was fully paid off, because the products only
+ * count as sold once paid for. A refund on one is dated the same way, or to the refund if later.
  */
 export async function getCompleteProductSales(
   db: PrismaClient,
@@ -1217,25 +1286,58 @@ export async function getCompleteProductSales(
 
   const from = startOfDay(parseDate(fromDate))
   const to = endOfDay(parseDate(toDate))
-
-  const transactions = await db.transaction.findMany({
-    where: {
-      createdAt: { gte: from, lte: to },
-      status: { in: ['COMPLETED', 'REFUNDED'] },
-      OR: [{ tabAmountCents: null }, { tabAmountCents: 0 }]
-    },
-    include: {
-      items: { where: { lineType: 'PRODUCT', isVoided: false }, include: { product: true } }
-    }
-  })
-
-  const rows: CompleteProductSaleRow[] = []
-  for (const tx of transactions) {
-    if (tx.items.length === 0) continue
-    rows.push(...buildCompleteProductSaleRows(tx, tx.items, tx.createdAt))
+  const inPeriod = (date: Date): boolean => date >= from && date <= to
+  const items = {
+    where: { lineType: 'PRODUCT' as const, isVoided: false },
+    include: { product: true }
   }
 
-  rows.push(...(await getDebtPayoffAttributedSales(db, from, to)))
+  const [paidSales, periodRefunds, credits] = await Promise.all([
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: from, lte: to },
+        status: { in: SALE_STATUSES },
+        OR: [{ tabAmountCents: null }, { tabAmountCents: 0 }]
+      },
+      include: { items }
+    }),
+    getItemRefunds(db, { createdAt: { gte: from, lte: to } }),
+    // Only customers with a credit-side entry in range could have paid off a tab in range.
+    db.creditLedgerEntry.findMany({
+      where: { createdAt: { gte: from, lte: to }, amountCents: { gt: 0 } },
+      select: { customerId: true },
+      distinct: ['customerId']
+    })
+  ])
+
+  const customerIds = new Set(credits.map((c) => c.customerId))
+  for (const { sale } of periodRefunds) {
+    if (sale.tabAmountCents && sale.customerId) customerIds.add(sale.customerId)
+  }
+  const payoffs = await getDebtPayoffDates(db, [...customerIds])
+  const paidOffIds = [...payoffs].filter(([, date]) => inPeriod(date)).map(([id]) => id)
+  const [paidOffSales, earlierRefunds] = await Promise.all([
+    db.transaction.findMany({ where: { id: { in: paidOffIds } }, include: { items } }),
+    getItemRefunds(db, { transactionId: { in: paidOffIds }, createdAt: { lt: from } })
+  ])
+
+  const rows = [
+    ...paidSales.flatMap((tx) => buildCompleteProductSaleRows(tx, tx.items, tx.createdAt)),
+    ...paidOffSales.flatMap((tx) =>
+      buildCompleteProductSaleRows(tx, tx.items, payoffs.get(tx.id) as Date)
+    )
+  ]
+  for (const itemRefund of [...periodRefunds, ...earlierRefunds]) {
+    const { sale, refund } = itemRefund
+    let date = refund.createdAt
+    if (sale.tabAmountCents) {
+      const paidOff = payoffs.get(sale.id)
+      if (!paidOff) continue // still owing, so the sale is not in this report yet either
+      if (paidOff > date) date = paidOff
+    }
+    if (inPeriod(date)) rows.push(...buildRefundRows(itemRefund, date))
+  }
+  // Stable sort: a sale's own lines stay ahead of its refund.
   rows.sort(
     (a, b) => a.date.localeCompare(b.date) || a.receiptNumber.localeCompare(b.receiptNumber)
   )

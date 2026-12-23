@@ -32,9 +32,9 @@ backup compression, multi-destination backup, and backup validation as phase 2+.
 
 ## 2. Auto-backup daily schedule (A11)
 
-Toggle exists in Settings (`SettingsScreen.tsx` — "Auto-backup daily at 18:00") but is rendered
-disabled with copy "Phase 2 — not yet available." The scheduled job itself was never built; backup
-today only happens on manual trigger or logout prompt.
+Done. `src/main/backup/dailyBackupScheduler.ts` backs up once a day, at a time the manager picks, to
+the chosen USB drive or folder. It waits for open sales, catches up if the computer was off, warns
+managers when the drive is missing, and does not run in Practice mode or the demo.
 
 ## 3. Encrypted backups (A10)
 
@@ -44,12 +44,12 @@ real exposure. At minimum: password-protect the backup archive.
 
 ## 4. Reports system — Phase 2/3 (A7, A8)
 
-- A7: refund reversals in report totals not yet verified for correctness — audit before trusting
-  net sales figures where refunds are involved.
+- A7: done. One refund rule for every report, CSV and the report email (see `getRefundsGiven` in
+  `reportQueries.ts`, tests in `refundReports.test.ts`). Still open: an e-transfer refund is saved as
+  PENDING and nothing in the app can mark it as sent, so reports never count it.
 - A8: customer acquisition/frequency reports, Pharmacy Credit health report (adoption %, average
   balance, overdue accounts), low-stock alerts, period-over-period comparison, PDF export.
-  `reportHandlers.ts` has a `REPORTS_EXPORT_XLSX` handler that currently just resolves a fake path
-  (`exports/report.xlsx`) — no real file is generated.
+  Excel export is not built. Its unused stub was removed; the CSV exports open in Excel.
 - `getCreditHealth` in `reportQueries.ts` returns an all-zero/disabled summary whenever the
   `customerTabs` feature flag is off — i.e. credit-health reporting is gated behind a module most
   pharmacies won't have turned on yet.
@@ -91,6 +91,8 @@ human-readable names — no lookup table exists yet.
 
 ## 9. In-code stubs / placeholders (grep for these before assuming a feature works)
 
+- The compliance functions below are not used by any screen, and Settings says they are not
+  available. Do not connect them to a screen until they are real.
 - `src/main/db/queries/complianceQueries.ts:22` — `searchRxRecords` returns
   `patientName: 'Patient Placeholder'` — Rx/patient search is not backed by real data yet.
 - `src/main/db/queries/complianceQueries.ts:88` — signature capture returns a stub data URL

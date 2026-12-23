@@ -5,13 +5,16 @@ import { requireManager } from '../../main/auth/session'
 import {
   getBackupDestination,
   getBackupPromptOnLogout,
+  getDailyBackupSettings,
   saveBackupDestination,
-  saveBackupPromptOnLogout
+  saveBackupPromptOnLogout,
+  saveDailyBackupSettings
 } from '../../main/db/queries/settingsQueries'
 import { IPC } from '../../shared/channels'
 import type {
   BackupLogSummary,
   BackupRunResult,
+  DailyBackupStatus,
   DriveBackupStatus,
   ExternalDrive
 } from '../../shared/types'
@@ -78,6 +81,34 @@ export function registerBackupHandlers(db: PrismaClient): void {
     IPC.BACKUP_SAVE_DRIVE_PATH,
     async (_e, args: { drivePath: string; driveName: string }) => {
       await saveBackupDestination(db, args.drivePath, args.driveName)
+    }
+  )
+  // The switch and time are saved, but nothing in the demo ever runs a daily backup.
+  const dailyStatus = async (): Promise<DailyBackupStatus> => {
+    const { enabled, time } = await getDailyBackupSettings(db)
+    const destination = await getBackupDestination(db)
+    return {
+      enabled,
+      time,
+      driveName: destination?.driveName ?? '',
+      driveConnected: true,
+      lastBackupAt: '',
+      lastError: '',
+      nextRunAt: '',
+      running: false,
+      paused: enabled ? 'The demo never writes backups. This works in the installed app.' : '',
+      warning: ''
+    }
+  }
+  ipcMain.handle(IPC.BACKUP_DAILY_GET_STATUS, dailyStatus)
+  ipcMain.handle(
+    IPC.BACKUP_DAILY_SAVE_SETTINGS,
+    async (_e, args: { enabled: boolean; time: string }) => {
+      requireManager()
+      if (args.enabled && !(await getBackupDestination(db)))
+        throw new Error('Choose a USB drive or folder for backups first.')
+      await saveDailyBackupSettings(db, args.enabled, args.time)
+      return dailyStatus()
     }
   )
   ipcMain.handle(IPC.BACKUP_LIST_RESTORABLE, () => {

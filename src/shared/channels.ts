@@ -168,8 +168,6 @@ export const IPC = {
   REPORTS_GET_CUSTOMER_ACTIVITY: 'reports:getCustomerActivity',
   REPORTS_GET_CUSTOMER_DEBT: 'reports:getCustomerDebt',
   REPORTS_GET_COMPLETE_PRODUCT_SALES: 'reports:getCompleteProductSales',
-  REPORTS_EXPORT_CSV: 'reports:exportCsv',
-  REPORTS_EXPORT_XLSX: 'reports:exportXlsx',
 
   // Scheduled report-digest emails
   REPORT_EMAIL_GET_SETTINGS: 'reportEmail:getSettings',
@@ -192,6 +190,8 @@ export const IPC = {
   BACKUP_SAVE_PROMPT_ON_LOGOUT: 'backup:savePromptOnLogout',
   BACKUP_GET_DRIVE_PATH: 'backup:getDrivePath',
   BACKUP_SAVE_DRIVE_PATH: 'backup:saveDrivePath',
+  BACKUP_DAILY_GET_STATUS: 'backup:daily:getStatus',
+  BACKUP_DAILY_SAVE_SETTINGS: 'backup:daily:saveSettings',
   BACKUP_LIST_RESTORABLE: 'backup:listRestorable',
   BACKUP_RESTORE: 'backup:restore',
   BACKUP_RELAUNCH: 'backup:relaunch',

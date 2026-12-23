@@ -54,6 +54,10 @@ const DEFAULTS = {
   'backup.promptOnLogout': 'true',
   'backup.drivePath': '',
   'backup.driveName': '',
+  // Daily backup to backup.drivePath. The state is JSON, see DailyBackupState.
+  'backup.dailyEnabled': 'false',
+  'backup.dailyTime': '18:00',
+  'backup.dailyState': '',
   // Google Drive auto-backup — refresh token is encrypted via safeStorage (see credentialStore.ts).
   'backup.driveAccountEmail': '',
   'backup.driveRefreshTokenEnc': '',
@@ -314,6 +318,60 @@ export async function saveBackupDestination(
 ): Promise<void> {
   await setSetting(db, 'backup.drivePath', drivePath)
   await setSetting(db, 'backup.driveName', driveName)
+}
+
+export interface DailyBackupState {
+  /** Only backups due after this count, so turning the switch on does not start one at once. */
+  watchingSince: string
+  /** Start time of the last daily backup that was copied and read back. */
+  lastBackupAt: string
+  lastError: string
+  /** The drive was not found when the backup was due. */
+  driveMissing: boolean
+  retryAt: string
+}
+
+const EMPTY_DAILY_STATE: DailyBackupState = {
+  watchingSince: '',
+  lastBackupAt: '',
+  lastError: '',
+  driveMissing: false,
+  retryAt: ''
+}
+
+export async function getDailyBackupSettings(
+  db: PrismaClient
+): Promise<{ enabled: boolean; time: string }> {
+  return {
+    enabled: (await getSetting(db, 'backup.dailyEnabled')) === 'true',
+    time: await getSetting(db, 'backup.dailyTime')
+  }
+}
+
+export async function saveDailyBackupSettings(
+  db: PrismaClient,
+  enabled: boolean,
+  time: string
+): Promise<void> {
+  await setSetting(db, 'backup.dailyEnabled', String(enabled))
+  await setSetting(db, 'backup.dailyTime', time)
+}
+
+export async function getDailyBackupState(db: PrismaClient): Promise<DailyBackupState> {
+  try {
+    const saved = JSON.parse((await getSetting(db, 'backup.dailyState')) || '{}')
+    return { ...EMPTY_DAILY_STATE, ...saved }
+  } catch {
+    return { ...EMPTY_DAILY_STATE }
+  }
+}
+
+export async function updateDailyBackupState(
+  db: PrismaClient,
+  patch: Partial<DailyBackupState>
+): Promise<void> {
+  const next = { ...(await getDailyBackupState(db)), ...patch }
+  await setSetting(db, 'backup.dailyState', JSON.stringify(next))
 }
 
 export interface DriveBackupSettings {

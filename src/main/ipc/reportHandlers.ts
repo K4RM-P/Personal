@@ -14,8 +14,7 @@ import {
   getAlerts,
   getCustomerActivityReport,
   getCustomerDebtReport,
-  getCompleteProductSales,
-  clearReportCache
+  getCompleteProductSales
 } from '../db/queries/reportQueries'
 
 /**
@@ -83,15 +82,4 @@ export function registerReportHandlers(db: PrismaClient): void {
     (_e, { fromDate, toDate }: { fromDate: string; toDate: string }) =>
       getCompleteProductSales(db, fromDate, toDate)
   )
-
-  // CSV export is handled in the renderer (file save dialog); the main process
-  // just clears the cache so the next query is fresh. The actual CSV generation
-  // happens renderer-side from the already-fetched report data.
-  ipcMain.handle(IPC.REPORTS_EXPORT_CSV, () => {
-    clearReportCache()
-    return { path: 'exports/report.csv' }
-  })
-
-  // Phase 2 — PDF export placeholder
-  ipcMain.handle(IPC.REPORTS_EXPORT_XLSX, () => Promise.resolve({ path: 'exports/report.xlsx' }))
 }
