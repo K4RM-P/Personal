@@ -92,6 +92,7 @@ import type {
   BackupDestination,
   RestorableBackup,
   RestoreBackupResult,
+  DriveBackupEntry,
   DriveBackupStatus,
   SalesSummary,
   TopItemRow,
@@ -570,8 +571,14 @@ const api = {
       getStatus: (): Promise<DriveBackupStatus> => ipcRenderer.invoke(IPC.BACKUP_DRIVE_GET_STATUS),
       saveSettings: (enabled: boolean, intervalHours: number): Promise<DriveBackupStatus> =>
         ipcRenderer.invoke(IPC.BACKUP_DRIVE_SAVE_SETTINGS, { enabled, intervalHours }),
-      runNow: (initiatedByUserId: number): Promise<{ fileCount: number }> =>
-        ipcRenderer.invoke(IPC.BACKUP_DRIVE_RUN_NOW, { initiatedByUserId })
+      runNow: (): Promise<{ fileCount: number }> => ipcRenderer.invoke(IPC.BACKUP_DRIVE_RUN_NOW),
+      cancelConnect: (): Promise<void> => ipcRenderer.invoke(IPC.BACKUP_DRIVE_CANCEL_CONNECT),
+      /** Starts a backup in the background if automatic backups are on. */
+      onLogout: (): Promise<void> => ipcRenderer.invoke(IPC.BACKUP_DRIVE_ON_LOGOUT),
+      listBackups: (): Promise<DriveBackupEntry[]> => ipcRenderer.invoke(IPC.BACKUP_DRIVE_LIST),
+      /** Downloads, checks and stages a backup. Vantis must restart to finish. */
+      restore: (backupId: string): Promise<RestoreBackupResult> =>
+        ipcRenderer.invoke(IPC.BACKUP_DRIVE_RESTORE, { backupId })
     }
   },
   dangerZone: {

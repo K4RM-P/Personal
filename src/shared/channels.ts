@@ -200,6 +200,10 @@ export const IPC = {
   BACKUP_DRIVE_GET_STATUS: 'backup:drive:getStatus',
   BACKUP_DRIVE_SAVE_SETTINGS: 'backup:drive:saveSettings',
   BACKUP_DRIVE_RUN_NOW: 'backup:drive:runNow',
+  BACKUP_DRIVE_CANCEL_CONNECT: 'backup:drive:cancelConnect',
+  BACKUP_DRIVE_ON_LOGOUT: 'backup:drive:onLogout',
+  BACKUP_DRIVE_LIST: 'backup:drive:list',
+  BACKUP_DRIVE_RESTORE: 'backup:drive:restore',
 
   // Danger zone — irreversible full-store reset (Settings, very bottom of page)
   DANGER_ZONE_DELETE_ALL_DATA: 'dangerZone:deleteAllData',

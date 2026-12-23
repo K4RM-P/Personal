@@ -1,13 +1,44 @@
 import * as React from 'react'
 import { Card, CardTitle, CardDescription } from './ui/Card'
 import { Alert } from './ui/Alert'
-import type { RestorableBackup } from '@shared/types'
+import { errorText } from '../setup/ui'
+import type { DriveBackupEntry, RestorableBackup } from '@shared/types'
 
 type Step = 'pick' | 'listing' | 'select' | 'confirm' | 'restoring' | 'done' | 'error'
 
 interface RestoreBackupModalProps {
   onClose: () => void
+  /** Where to look: a folder or USB drive the manager picks, or the connected Google Drive. */
+  source?: 'folder' | 'drive'
 }
+
+/** One row in the list, wherever the backup is kept. */
+interface Choice {
+  id: string
+  timestamp: string
+  title: string
+  detail: string
+}
+
+function countsText(counts: Record<string, number> | null): string {
+  return `${counts?.salesCount ?? 0} sales · ${counts?.customersCount ?? 0} customers`
+}
+
+const fromFolder = (b: RestorableBackup): Choice => ({
+  id: b.backupDir,
+  timestamp: b.timestamp,
+  title: `v${b.posVersion}`,
+  detail: countsText(b.dataSnapshot)
+})
+
+const fromDrive = (b: DriveBackupEntry): Choice => ({
+  id: b.id,
+  timestamp: b.timestamp,
+  title: [b.computer, b.posVersion && `v${b.posVersion}`].filter(Boolean).join(' · '),
+  detail: b.checked
+    ? `${countsText(b.dataSnapshot)} · checked`
+    : 'Made by an older version. It is checked after the download.'
+})
 
 /**
  * A9 — minimal in-app restore flow: browse to a backup folder, list the
@@ -15,12 +46,49 @@ interface RestoreBackupModalProps {
  * restore. The actual database swap happens on the next app start (see
  * applyPendingRestoreIfStaged), so this always ends in a required restart.
  */
-export function RestoreBackupModal({ onClose }: RestoreBackupModalProps): React.JSX.Element {
-  const [step, setStep] = React.useState<Step>('pick')
-  const [drivePath, setDrivePath] = React.useState<string | null>(null)
-  const [backups, setBackups] = React.useState<RestorableBackup[]>([])
-  const [selected, setSelected] = React.useState<RestorableBackup | null>(null)
+export function RestoreBackupModal({
+  onClose,
+  source = 'folder'
+}: RestoreBackupModalProps): React.JSX.Element {
+  const isDrive = source === 'drive'
+  const [step, setStep] = React.useState<Step>(isDrive ? 'listing' : 'pick')
+  const [drivePath, setDrivePath] = React.useState<string | null>(isDrive ? 'Google Drive' : null)
+  const [backups, setBackups] = React.useState<Choice[]>([])
+  const [selected, setSelected] = React.useState<Choice | null>(null)
+  const [progress, setProgress] = React.useState('')
   const [error, setError] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    if (!isDrive) return
+    let open = true
+    window.api.backup.drive
+      .listBackups()
+      .then((found) => {
+        if (!open) return
+        setBackups(found.map(fromDrive))
+        setStep('select')
+      })
+      .catch((err) => {
+        if (!open) return
+        setError(errorText(err))
+        setStep('error')
+      })
+    return () => {
+      open = false
+    }
+  }, [isDrive])
+
+  // A big download can take a while, so show how far along it is.
+  React.useEffect(() => {
+    if (!isDrive || step !== 'restoring') return
+    const timer = window.setInterval(() => {
+      void window.api.backup.drive
+        .getStatus()
+        .then((s) => setProgress(s.progress))
+        .catch(() => undefined)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [isDrive, step])
 
   const browse = async (): Promise<void> => {
     try {
@@ -29,10 +97,10 @@ export function RestoreBackupModal({ onClose }: RestoreBackupModalProps): React.
       setDrivePath(path)
       setStep('listing')
       const found = await window.api.backup.listRestorable(path)
-      setBackups(found)
+      setBackups(found.map(fromFolder))
       setStep('select')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to scan that folder for backups.')
+      setError(errorText(err))
       setStep('error')
     }
   }
@@ -42,10 +110,11 @@ export function RestoreBackupModal({ onClose }: RestoreBackupModalProps): React.
     setStep('restoring')
     setError(null)
     try {
-      await window.api.backup.restore(selected.backupDir)
+      if (isDrive) await window.api.backup.drive.restore(selected.id)
+      else await window.api.backup.restore(selected.id)
       setStep('done')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Restore failed for an unknown reason.')
+      setError(errorText(err))
       setStep('error')
     }
   }
@@ -56,7 +125,12 @@ export function RestoreBackupModal({ onClose }: RestoreBackupModalProps): React.
 
   // Not Escape-dismissable while listing/restoring is in flight — those are
   // transient, non-interruptible operations.
-  const closable = step === 'pick' || step === 'select' || step === 'confirm' || step === 'error'
+  const closable =
+    (isDrive && step === 'listing') ||
+    step === 'pick' ||
+    step === 'select' ||
+    step === 'confirm' ||
+    step === 'error'
   React.useEffect(() => {
     if (!closable) return
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -108,7 +182,7 @@ export function RestoreBackupModal({ onClose }: RestoreBackupModalProps): React.
             <CardTitle id="restore-modal-title" className="text-[var(--foreground)]">
               Restore from Backup
             </CardTitle>
-            <Alert variant="pending">Scanning {drivePath} for backups…</Alert>
+            <Alert variant="pending">Looking for backups in {drivePath}…</Alert>
           </>
         )}
 
@@ -118,35 +192,32 @@ export function RestoreBackupModal({ onClose }: RestoreBackupModalProps): React.
               Restore from Backup
             </CardTitle>
             {backups.length === 0 ? (
-              <CardDescription>No valid backups found in {drivePath}.</CardDescription>
+              <CardDescription>No backups found in {drivePath}.</CardDescription>
             ) : (
               <CardDescription>
-                Found {backups.length} backup(s) — most recent first:
+                Found {backups.length} {backups.length === 1 ? 'backup' : 'backups'}, newest first:
               </CardDescription>
             )}
             <div className="max-h-64 space-y-2 overflow-y-auto">
               {backups.map((b) => (
                 <label
-                  key={b.backupDir}
+                  key={b.id}
                   className="flex min-h-11 cursor-pointer flex-col gap-1 rounded-[var(--radius)] border border-[var(--border)] px-3 py-3 text-sm text-[var(--foreground)] hover:bg-[var(--muted)]"
                 >
                   <div className="flex items-center gap-3">
                     <input
                       type="radio"
                       name="restore-backup"
-                      checked={selected?.backupDir === b.backupDir}
+                      checked={selected?.id === b.id}
                       onChange={() => setSelected(b)}
                       className="icon-4 shrink-0"
                     />
                     <span className="flex-1 font-medium">
                       {new Date(b.timestamp).toLocaleString()}
                     </span>
-                    <span className="text-xs text-[var(--muted-foreground)]">v{b.posVersion}</span>
+                    <span className="text-xs text-[var(--muted-foreground)]">{b.title}</span>
                   </div>
-                  <span className="pl-7 text-xs text-[var(--muted-foreground)]">
-                    {b.dataSnapshot.salesCount ?? 0} sales · {b.dataSnapshot.customersCount ?? 0}{' '}
-                    customers
-                  </span>
+                  <span className="pl-7 text-xs text-[var(--muted-foreground)]">{b.detail}</span>
                 </label>
               ))}
             </div>
@@ -174,9 +245,9 @@ export function RestoreBackupModal({ onClose }: RestoreBackupModalProps): React.
               Confirm Restore
             </CardTitle>
             <Alert variant="error">
-              This will permanently replace all current data — sales, customers, credit balances,
-              everything — with the backup from {new Date(selected.timestamp).toLocaleString()}.
-              This cannot be undone from within the app. The application will restart.
+              This replaces all current data (sales, customers, credit balances, everything) with
+              the backup from {new Date(selected.timestamp).toLocaleString()}. You can&apos;t undo
+              this from within Vantis. Vantis will need to restart.
             </Alert>
             <div className="grid grid-cols-2 gap-3 pt-2">
               <button
@@ -200,18 +271,20 @@ export function RestoreBackupModal({ onClose }: RestoreBackupModalProps): React.
             <CardTitle id="restore-modal-title" className="text-[var(--foreground)]">
               Restoring…
             </CardTitle>
-            <Alert variant="pending">Verifying and staging the backup. Do not close the app.</Alert>
+            <Alert variant="pending">
+              {progress ? `${progress}. ` : 'Getting the backup ready and checking it. '}
+              Do not close Vantis.
+            </Alert>
           </>
         )}
 
         {step === 'done' && (
           <>
             <CardTitle id="restore-modal-title" className="text-[var(--foreground)]">
-              Backup Staged
+              Backup ready
             </CardTitle>
             <Alert variant="success">
-              The backup has been verified and staged. Restart the application now to complete the
-              restore.
+              The backup has been checked and is ready. Restart Vantis now to finish the restore.
             </Alert>
             <button
               onClick={() => void restartNow()}

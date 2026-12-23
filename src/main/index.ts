@@ -17,8 +17,6 @@ import { setPackagedBuild } from './ordering/adapters/registry'
 import { recoverUnknownOnStartup } from './payment/terminalService'
 import { applyPendingRestoreIfStaged } from './backup/backupService'
 import { resolveDbFilePath } from './backup/dbPath'
-import { initDriveBackupScheduler } from './backup/driveBackupScheduler'
-import { buildBackupEnv } from './ipc/backupHandlers'
 import { initLogger, log } from './logging/logger'
 import { UpdateService, type UpdaterLike } from './update/updateService'
 import { UpdateStore } from './update/updateStore'
@@ -284,7 +282,7 @@ app.whenReady().then(async () => {
   // Before any window: decide (once) whether this is a brand-new install, and restore Practice mode.
   await ensureSetupState(db)
   await loadPracticeMode(db)
-  registerAllHandlers(db)
+  const driveBackup = registerAllHandlers(db)
   registerUpdateHandlers(updateService, updateStore)
 
   process.on('uncaughtException', (error) => {
@@ -336,9 +334,8 @@ app.whenReady().then(async () => {
   // main/reports/reportCsvExportScheduler.ts. Same fire-and-forget lifecycle.
   initReportCsvExportScheduler(db)
 
-  // Polls for a due scheduled Google Drive auto-backup — see
-  // main/backup/driveBackupScheduler.ts. Same fire-and-forget lifecycle.
-  initDriveBackupScheduler(db, buildBackupEnv())
+  // Google Drive backups. The first check waits 2 minutes, and none run during a sale.
+  driveBackup.start()
 
   // Daily supplier-order suggestions (drafts only; auto-send is per supplier and OFF by default).
   // See main/ordering/scheduler.ts.

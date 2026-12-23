@@ -65,6 +65,17 @@ export interface BackupEnv {
   hostname: string
 }
 
+/** Extras for a backup made only to be uploaded (Google Drive). */
+export interface BackupStaging {
+  /** Awaited between the heavy steps, so the work can wait for a sale to finish. */
+  beforeStep?: () => Promise<void>
+  /** The folder is temporary: leave it out of the backup log and skip the 30-day sweep. */
+  temporary: true
+}
+
+/** Drive name older versions logged for temporary folders. Those rows point at deleted folders. */
+const OLD_STAGING_DRIVE_NAME = 'Google Drive (staging)'
+
 function timestampForDirName(date: Date): string {
   return date.toISOString().replace(/[:.]/g, '-').replace('T', '_').replace('Z', '')
 }
@@ -171,9 +182,11 @@ async function insertBackupLog(
 export async function performBackup(
   db: PrismaClient,
   args: { drivePath: string; driveName: string; initiatedByUserId: number },
-  env: BackupEnv
+  env: BackupEnv,
+  staging?: BackupStaging
 ): Promise<BackupRunResult> {
   const { drivePath, driveName, initiatedByUserId } = args
+  const beforeStep = staging?.beforeStep ?? (async () => undefined)
   const startedAt = new Date()
   const backupDir = join(drivePath, `PHARMACY_POS_BACKUP_${timestampForDirName(startedAt)}`)
 
@@ -182,6 +195,7 @@ export async function performBackup(
 
     // 1. Copy the live database, then strip the catalogue from the copy only.
     const destDb = join(backupDir, 'backup.sqlite')
+    await beforeStep()
     copyFileSync(env.dbFilePath, destDb)
     for (const ext of ['-wal', '-shm']) {
       if (existsSync(env.dbFilePath + ext)) {
@@ -195,44 +209,39 @@ export async function performBackup(
     await stripCatalogueFromCopy(destDb)
 
     // 2. Human-readable JSON exports, straight from the live (connected) db.
-    const [
-      sales,
-      customers,
-      users,
-      discounts,
-      refunds,
-      inventory,
-      settings,
-      featureFlags,
-      pricingTiers,
-      inventoryAdjustments
-    ] = await Promise.all([
-      exportSales(db),
-      exportCustomers(db),
-      exportUsers(db),
-      exportDiscounts(db),
-      exportRefunds(db),
-      exportInventorySnapshot(db),
-      exportSettings(db),
-      exportFeatureFlags(db),
-      exportPricingTiers(db),
-      exportInventoryAdjustments(db)
-    ])
-    const salesReportCsv = await exportCompleteSalesReportCsv(db)
+    //    One at a time, so a sale never waits behind a pile of queries.
+    const read = async <T>(query: (from: PrismaClient) => Promise<T>): Promise<T> => {
+      await beforeStep()
+      return query(db)
+    }
+    const sales = await read(exportSales)
+    const customers = await read(exportCustomers)
+    const users = await read(exportUsers)
+    const discounts = await read(exportDiscounts)
+    const refunds = await read(exportRefunds)
+    const inventory = await read(exportInventorySnapshot)
+    const settings = await read(exportSettings)
+    const featureFlags = await read(exportFeatureFlags)
+    const pricingTiers = await read(exportPricingTiers)
+    const inventoryAdjustments = await read(exportInventoryAdjustments)
+    const salesReportCsv = await read((from) => exportCompleteSalesReportCsv(from))
 
-    writeFileSync(join(backupDir, 'sales.json'), JSON.stringify(sales, null, 2))
-    writeFileSync(join(backupDir, 'customers.json'), JSON.stringify(customers, null, 2))
-    writeFileSync(join(backupDir, 'users.json'), JSON.stringify(users, null, 2))
-    writeFileSync(join(backupDir, 'discounts.json'), JSON.stringify(discounts, null, 2))
-    writeFileSync(join(backupDir, 'refunds.json'), JSON.stringify(refunds, null, 2))
-    writeFileSync(join(backupDir, 'inventory-snapshot.json'), JSON.stringify(inventory, null, 2))
-    writeFileSync(join(backupDir, 'settings.json'), JSON.stringify(settings, null, 2))
-    writeFileSync(join(backupDir, 'feature-flags.json'), JSON.stringify(featureFlags, null, 2))
-    writeFileSync(join(backupDir, 'pricing-tiers.json'), JSON.stringify(pricingTiers, null, 2))
-    writeFileSync(
-      join(backupDir, 'inventory-adjustments.json'),
-      JSON.stringify(inventoryAdjustments, null, 2)
-    )
+    const exports: Record<(typeof JSON_FILES)[number], unknown> = {
+      'sales.json': sales,
+      'customers.json': customers,
+      'users.json': users,
+      'discounts.json': discounts,
+      'refunds.json': refunds,
+      'inventory-snapshot.json': inventory,
+      'settings.json': settings,
+      'feature-flags.json': featureFlags,
+      'pricing-tiers.json': pricingTiers,
+      'inventory-adjustments.json': inventoryAdjustments
+    }
+    for (const name of JSON_FILES) {
+      await beforeStep()
+      writeFileSync(join(backupDir, name), JSON.stringify(exports[name], null, 2))
+    }
     writeFileSync(join(backupDir, 'complete-sales-report.csv'), salesReportCsv)
 
     // 3. Checksum every file written so far (metadata excluded — it can't checksum itself).
@@ -297,6 +306,8 @@ export async function performBackup(
     })
     const backupSizeBytes = files.reduce((sum, f) => sum + f.sizeBytes, 0)
 
+    if (staging) return { backupDir, files, createdAt: startedAt.toISOString() }
+
     await insertBackupLog(db, {
       backupPath: backupDir,
       driveName,
@@ -313,6 +324,7 @@ export async function performBackup(
 
     return { backupDir, files, createdAt: startedAt.toISOString() }
   } catch (error) {
+    if (staging) throw error
     const message = error instanceof Error ? error.message : String(error)
     try {
       await insertBackupLog(db, {
@@ -441,7 +453,7 @@ export async function restoreBackup(
   const actualChecksum = `sha256:${await sha256File(dbBackupPath)}`
   if (actualChecksum !== expectedChecksum) {
     throw new Error(
-      'backup.sqlite failed checksum verification — the file may be corrupt or tampered with. Restore aborted.'
+      'This backup failed checksum verification, so the file may be damaged. Nothing was changed.'
     )
   }
 
@@ -492,7 +504,10 @@ export function applyPendingRestoreIfStaged(dbFilePath: string): { applied: bool
 }
 
 export async function getLastBackupLog(db: PrismaClient): Promise<BackupLogSummary | null> {
-  const row = await db.backupLog.findFirst({ orderBy: { timestamp: 'desc' } })
+  const row = await db.backupLog.findFirst({
+    where: { driveName: { not: OLD_STAGING_DRIVE_NAME } },
+    orderBy: { timestamp: 'desc' }
+  })
   if (!row) return null
   return {
     id: row.id,
