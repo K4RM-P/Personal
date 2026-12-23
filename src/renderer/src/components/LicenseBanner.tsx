@@ -5,7 +5,7 @@ import { openExternal } from './HelpLink'
 import { OFFLINE_BANNER_MESSAGE } from '@shared/license'
 import { GET_STARTED_URL } from '@shared/links'
 import { trialMessage } from '@shared/trial'
-import { VANTIS_SUPPORT_EMAIL, VANTIS_SUPPORT_PHONE } from '@shared/vantisContact'
+import { VANTIS_SUPPORT_EMAIL } from '@shared/vantisContact'
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`
@@ -67,7 +67,7 @@ export function LicenseBanner(): React.JSX.Element | null {
           {message}{' '}
           {!trial && (
             <span className="text-[var(--muted-foreground)]">
-              Questions? {VANTIS_SUPPORT_EMAIL} · {VANTIS_SUPPORT_PHONE}
+              Questions? Email {VANTIS_SUPPORT_EMAIL}.
             </span>
           )}
         </span>

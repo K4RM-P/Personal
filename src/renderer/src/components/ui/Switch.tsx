@@ -5,14 +5,22 @@ export interface SwitchProps {
   onCheckedChange: (checked: boolean) => void
   className?: string
   disabled?: boolean
+  'aria-label'?: string
 }
 
-export function Switch({ checked, onCheckedChange, className, disabled }: SwitchProps) {
+export function Switch({
+  checked,
+  onCheckedChange,
+  className,
+  disabled,
+  'aria-label': ariaLabel
+}: SwitchProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => !disabled && onCheckedChange(!checked)}
       // The visible track is only 24px tall (Apple-style), but the button

@@ -62,6 +62,8 @@ immediate)."*
 **Priority: P2.**
 
 ### A7. Automatic refund reversal in accounting/reporting
+**Done.** See `docs/FUTURE_WORK.md`.
+
 **Origin:** refund/discount prompt — *"Don't implement automatic refund reversals in the accounting
 system (that's phase 2)."*
 **Priority: P1.** A refund that doesn't correctly net out of the Reports numbers means the owner's
@@ -99,6 +101,8 @@ drive that can walk out the door or get lost. This is a genuine privacy exposure
 (see B7, PIPEDA below). At minimum: password-protect the backup archive.
 
 ### A11. Scheduled/automatic backups
+**Done.** See `docs/FUTURE_WORK.md`.
+
 **Origin:** data-backup-system-spec.md §2, §12 — logout-triggered only; a daily-at-18:00 auto-backup
 toggle exists in the UI mock but was never required to actually function.
 **Priority: P1.** A backup that only happens if a human remembers to click "Yes" on logout will

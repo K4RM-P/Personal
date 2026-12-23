@@ -41,6 +41,10 @@ Terminal payments: every real terminal goes through `src/main/payment/core/engin
 
 Google Drive backup: `src/main/backup/driveBackupScheduler.ts` (`DriveBackup`: schedule, back-off, sale and Practice mode gate, status, restore) on top of `googleDrive.ts` (folders, verification, retention), `driveClient.ts` (retries, resumable upload) and `googleAuth.ts` (PKCE sign-in). Credentials are baked in by the release workflow; see `docs/google-drive-setup.md`. Tests use `src/__tests__/helpers/fakeGoogle.ts`, never real Google.
 
+Refunds in reports: one rule for every report, CSV and the report email, written above `getRefundsGiven` in `reportQueries.ts`. A refund comes off sales and margin on the day it was given; the cost stays with the sale. New reports must use it, and `refundReports.test.ts` checks they all agree.
+
+Daily backup: `src/main/backup/dailyBackupScheduler.ts` (`DailyBackup`) backs up to the chosen USB drive or folder at a set time. It stages locally, then `saveStagedBackup` copies, checks and renames.
+
 Settings persistence is generic: a single `Setting` Prisma model + `settingsQueries.ts` + IPC, not per-feature tables — new device-level preferences (like display density) should reuse this rather than adding new schema.
 
 ## Styling / theming system

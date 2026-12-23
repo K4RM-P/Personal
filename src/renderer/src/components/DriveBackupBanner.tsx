@@ -1,15 +1,29 @@
 import * as React from 'react'
 import { AlertTriangle } from 'lucide-react'
-import { useDriveBackupStatus } from '../hooks/useDriveBackupStatus'
+import { useDailyBackupStatus, useDriveBackupStatus } from '../hooks/useDriveBackupStatus'
 
-/** Tells a manager that Google Drive backups need attention. A bar, never a pop-up. */
-export function DriveBackupBanner({
-  onOpenSettings
-}: {
+interface BannerProps {
   onOpenSettings: () => void
-}): React.JSX.Element | null {
+}
+
+/** Tells a manager that Google Drive backups need attention. */
+export function DriveBackupBanner({ onOpenSettings }: BannerProps): React.JSX.Element {
   const { status } = useDriveBackupStatus()
-  if (!status?.warning) return null
+  return <BackupWarningBar warning={status?.warning} onOpenSettings={onOpenSettings} />
+}
+
+/** Tells a manager that the daily backup did not run, for example because the drive is missing. */
+export function DailyBackupBanner({ onOpenSettings }: BannerProps): React.JSX.Element {
+  const { status } = useDailyBackupStatus()
+  return <BackupWarningBar warning={status?.warning} onOpenSettings={onOpenSettings} />
+}
+
+/** A bar, never a pop-up. */
+function BackupWarningBar({
+  warning,
+  onOpenSettings
+}: BannerProps & { warning?: string }): React.JSX.Element | null {
+  if (!warning) return null
   return (
     <div
       role="status"
@@ -17,7 +31,7 @@ export function DriveBackupBanner({
     >
       <div className="flex items-start gap-2">
         <AlertTriangle className="icon-4 mt-0.5 shrink-0" aria-hidden="true" />
-        <span>{status.warning}</span>
+        <span>{warning}</span>
       </div>
       <button
         type="button"

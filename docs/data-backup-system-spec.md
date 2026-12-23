@@ -888,7 +888,7 @@ Status: ✓ Success
 
 Backup settings:
 ☑ Prompt to back up on logout (recommended)
-☐ Auto-backup daily at 18:00 (phase 2)
+☐ Back up every day at [18:00]
 
 Recent backups:
 2026-07-30 14:23 — Success — /media/usb-a/... — 15.8 MB

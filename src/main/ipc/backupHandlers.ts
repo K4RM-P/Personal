@@ -12,6 +12,7 @@ import {
   type BackupEnv
 } from '../backup/backupService'
 import { resolveDbFilePath } from '../backup/dbPath'
+import { DailyBackup } from '../backup/dailyBackupScheduler'
 import { DriveBackup } from '../backup/driveBackupScheduler'
 import {
   getBackupPromptOnLogout,
@@ -19,7 +20,7 @@ import {
   getBackupDestination,
   saveBackupDestination
 } from '../db/queries/settingsQueries'
-import type { DriveBackupStatus } from '../../shared/types'
+import type { DailyBackupStatus, DriveBackupStatus } from '../../shared/types'
 import { getSession, requireManager } from '../auth/session'
 import { saleTracker } from '../license/saleTracker'
 import { isPracticeMode } from '../practice/practice'
@@ -49,7 +50,7 @@ function guard<A extends unknown[], R>(
   }
 }
 
-/** Returns the Drive backup service so startup can start its schedule. */
+/** Returns the automatic backup services so startup can start their schedules. */
 export function registerBackupHandlers(
   db: PrismaClient,
   driveBackup = new DriveBackup({
@@ -57,8 +58,14 @@ export function registerBackupHandlers(
     env: buildBackupEnv,
     sales: saleTracker,
     isPractice: isPracticeMode
+  }),
+  dailyBackup = new DailyBackup({
+    db,
+    env: buildBackupEnv,
+    sales: saleTracker,
+    isPractice: isPracticeMode
   })
-): DriveBackup {
+): { driveBackup: DriveBackup; dailyBackup: DailyBackup } {
   ipcMain.handle(
     IPC.BACKUP_GET_EXTERNAL_DRIVES,
     guard('List external drives', async () => getExternalDrives())
@@ -143,6 +150,7 @@ export function registerBackupHandlers(
       'Save backup destination',
       async (_e: Electron.IpcMainInvokeEvent, args: { drivePath: string; driveName: string }) => {
         await saveBackupDestination(db, args.drivePath, args.driveName)
+        await dailyBackup.onDestinationChanged()
       }
     )
   )
@@ -176,6 +184,18 @@ export function registerBackupHandlers(
       app.relaunch()
       app.exit(0)
     })
+  )
+
+  // Daily backup to the chosen drive. Errors are already written for people.
+  ipcMain.handle(IPC.BACKUP_DAILY_GET_STATUS, () => dailyBackup.status())
+
+  ipcMain.handle(
+    IPC.BACKUP_DAILY_SAVE_SETTINGS,
+    async (_e, args: { enabled: boolean; time: string }): Promise<DailyBackupStatus> => {
+      requireManager()
+      await dailyBackup.saveSettings(args.enabled === true, String(args.time))
+      return dailyBackup.status()
+    }
   )
 
   // Google Drive. Errors are already written for people, so they carry no label in front.
@@ -226,5 +246,5 @@ export function registerBackupHandlers(
     return driveBackup.restore(String(args.backupId), requireManager)
   })
 
-  return driveBackup
+  return { driveBackup, dailyBackup }
 }

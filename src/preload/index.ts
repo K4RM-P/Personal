@@ -94,6 +94,7 @@ import type {
   RestoreBackupResult,
   DriveBackupEntry,
   DriveBackupStatus,
+  DailyBackupStatus,
   SalesSummary,
   TopItemRow,
   SlowItemRow,
@@ -537,9 +538,7 @@ const api = {
       fromDate: string,
       toDate: string
     ): Promise<CompleteProductSaleRow[]> =>
-      ipcRenderer.invoke(IPC.REPORTS_GET_COMPLETE_PRODUCT_SALES, { fromDate, toDate }),
-    exportCsv: (): Promise<{ path: string }> => ipcRenderer.invoke(IPC.REPORTS_EXPORT_CSV),
-    exportXlsx: (): Promise<{ path: string }> => ipcRenderer.invoke(IPC.REPORTS_EXPORT_XLSX)
+      ipcRenderer.invoke(IPC.REPORTS_GET_COMPLETE_PRODUCT_SALES, { fromDate, toDate })
   },
   backup: {
     getExternalDrives: (): Promise<ExternalDrive[]> =>
@@ -560,6 +559,12 @@ const api = {
       ipcRenderer.invoke(IPC.BACKUP_GET_DRIVE_PATH),
     saveDrivePath: (drivePath: string, driveName: string): Promise<void> =>
       ipcRenderer.invoke(IPC.BACKUP_SAVE_DRIVE_PATH, { drivePath, driveName }),
+    /** The daily backup to the chosen USB drive or folder. */
+    daily: {
+      getStatus: (): Promise<DailyBackupStatus> => ipcRenderer.invoke(IPC.BACKUP_DAILY_GET_STATUS),
+      saveSettings: (enabled: boolean, time: string): Promise<DailyBackupStatus> =>
+        ipcRenderer.invoke(IPC.BACKUP_DAILY_SAVE_SETTINGS, { enabled, time })
+    },
     listRestorable: (drivePath: string): Promise<RestorableBackup[]> =>
       ipcRenderer.invoke(IPC.BACKUP_LIST_RESTORABLE, drivePath),
     restore: (backupDir: string): Promise<RestoreBackupResult> =>

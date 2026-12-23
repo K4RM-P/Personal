@@ -282,7 +282,7 @@ app.whenReady().then(async () => {
   // Before any window: decide (once) whether this is a brand-new install, and restore Practice mode.
   await ensureSetupState(db)
   await loadPracticeMode(db)
-  const driveBackup = registerAllHandlers(db)
+  const { driveBackup, dailyBackup } = registerAllHandlers(db)
   registerUpdateHandlers(updateService, updateStore)
 
   process.on('uncaughtException', (error) => {
@@ -334,8 +334,9 @@ app.whenReady().then(async () => {
   // main/reports/reportCsvExportScheduler.ts. Same fire-and-forget lifecycle.
   initReportCsvExportScheduler(db)
 
-  // Google Drive backups. The first check waits 2 minutes, and none run during a sale.
+  // Google Drive and daily backups. The first check waits 2 minutes, and none run during a sale.
   driveBackup.start()
+  dailyBackup.start()
 
   // Daily supplier-order suggestions (drafts only; auto-send is per supplier and OFF by default).
   // See main/ordering/scheduler.ts.
