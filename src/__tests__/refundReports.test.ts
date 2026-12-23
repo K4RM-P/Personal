@@ -21,8 +21,9 @@ import { buildCompleteProductSalesCsv } from '../shared/completeProductSalesCsv'
 import { cashierTotalsCsv, dailySalesCsv, tenderCsv } from '../shared/salesReportCsv'
 
 /**
- * Every report has to tell the same story about a refund. The rule: a refund comes off sales and
- * margin on the day it was given, and the cost of the goods stays with the sale.
+ * Every report has to tell the same story about a refund. The rule: margin is sales before HST, less
+ * cost. A refund comes off sales on the day it was given, and its part before HST comes off margin.
+ * The cost of the goods stays with the sale.
  */
 const DAY1 = '2026-03-02'
 const DAY2 = '2026-03-03'
@@ -220,8 +221,8 @@ describe('refunds in reports', () => {
     const { summary, daily, products, top } = await everyReport(DAY1, DAY2)
     expect(summary).toMatchObject({ cogsCents: COST, marginCents: -COST })
     expect(daily).toMatchObject([
-      { date: DAY2, cogsCents: 0, marginCents: -5000 },
-      { date: DAY1, cogsCents: COST, marginCents: 5000 - COST }
+      { date: DAY2, cogsCents: 0, marginCents: -4425 },
+      { date: DAY1, cogsCents: COST, marginCents: 4425 - COST }
     ])
     expect(products.reduce((sum, r) => sum + r.profitCents, 0)).toBe(-COST)
     expect(top[0]).toMatchObject({ cogsCents: COST, marginCents: -COST })
@@ -324,8 +325,8 @@ describe('refunds in reports', () => {
         const row = html.split('<tr>').find((r) => r.includes(`>${first}</td>`)) ?? ''
         return [...row.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1])
       }
-      expect(cells(week, DAY1).slice(0, 5)).toEqual([DAY1, '1', '$50.00', '$0.00', '$50.00'])
-      expect(cells(week, DAY2).slice(0, 5)).toEqual([DAY2, '0', '$0.00', '-$50.00', '-$50.00'])
+      expect(cells(week, DAY1)).toEqual([DAY1, '1', '$50.00', '$0.00', '$50.00', '$44.25', '54.8%'])
+      expect(cells(week, DAY2)).toEqual([DAY2, '0', '$0.00', '-$50.00', '-$50.00', '-$44.25', '0.0%'])
       expect(cells(week, 'Cash')[1]).toBe('$0.00')
       expect(cells(week, 'Casey')[2]).toBe('$0.00')
       const day = (await buildReportEmailDigest(db, 'DAILY')).html

@@ -116,6 +116,7 @@ import type {
   SaleSearchResult,
   SaleRefundDetail,
   SaleDateRange,
+  PendingRefund,
   ProcessRefundPayload,
   ProcessRefundResult,
   UpdateStatus,
@@ -636,7 +637,11 @@ const api = {
     getSaleDetails: (transactionId: string, managerId: number): Promise<SaleRefundDetail> =>
       ipcRenderer.invoke(IPC.REFUND_GET_SALE_DETAILS, { transactionId, managerId }),
     process: (payload: ProcessRefundPayload): Promise<ProcessRefundResult> =>
-      ipcRenderer.invoke(IPC.REFUND_PROCESS, payload)
+      ipcRenderer.invoke(IPC.REFUND_PROCESS, payload),
+    /** E-transfer refunds nobody has marked as sent yet. Managers only. */
+    listPending: (): Promise<PendingRefund[]> => ipcRenderer.invoke(IPC.REFUND_LIST_PENDING),
+    markSent: (refundId: number): Promise<void> =>
+      ipcRenderer.invoke(IPC.REFUND_MARK_SENT, { refundId })
   },
   app: {
     getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION)

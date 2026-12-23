@@ -16,7 +16,7 @@ import type {
   CustomerDebtRow,
   CompleteProductSaleRow
 } from '../../../shared/types'
-import type { Prisma, Transaction, TransactionItem } from '@prisma/client'
+import type { Prisma, Refund, Transaction, TransactionItem } from '@prisma/client'
 import { getCreditSettings } from './customerQueries'
 
 // ---------------------------------------------------------------------------
@@ -119,36 +119,95 @@ export function parseDate(value: string | undefined | null): Date {
 const SALE_STATUSES = ['COMPLETED', 'REFUNDED']
 
 /**
- * THE refund rule, used by every report, CSV and the report email:
+ * THE rule for sales, refunds, cost and margin, used by every report, CSV and the report email:
  *
  * - A sale counts in full on the day it was made, even if it is refunded later.
- * - Each completed refund, full or partial, comes off sales on the day it was given.
+ * - Each refund, full or partial, comes off sales on the day it was given. An e-transfer refund is
+ *   given when a manager marks it as sent, and does not count before that.
+ * - Margin is sales before HST, less cost. Sales before HST are the goods after every discount.
+ *   HST, card fees and payments on old tab balances are not part of it.
+ * - A refund is shared across everything on the sale, including HST, in whole cents. The part before
+ *   HST comes off margin. The HST part does not.
  * - The cost of the goods stays with the sale. Vantis does not put refunded items back in stock,
- *   so a refund comes straight off margin and never reduces cost or units sold.
+ *   so a refund never reduces cost or units sold.
  * - Refunds belong to the cashier and customer of the original sale.
  * - A voided sale does not count, and neither do its refunds.
+ *
+ * Example, $50 sale that cost $20. Without HST: margin $30, then $10 after a $20 refund, or -$20
+ * after a full refund. With $5.75 HST in the $50: sales before HST $44.25 and margin $24.25, then
+ * $6.55 after a $20 refund ($17.70 plus $2.30 HST), or -$20 after a full refund.
  */
-async function getRefundsGiven(db: PrismaClient, from: Date, to: Date) {
-  return db.refund.findMany({
-    where: {
-      createdAt: { gte: from, lte: to },
-      status: 'COMPLETED',
-      transaction: { status: { in: SALE_STATUSES } }
-    },
-    select: {
-      amountCents: true,
-      type: true,
-      createdAt: true,
-      transaction: { select: { cashierId: true, userId: true, customerId: true } }
-    }
+const PRODUCT_LINES = {
+  where: { lineType: 'PRODUCT' as const, isVoided: false },
+  include: { product: true }
+}
+type SaleWithLines = Prisma.TransactionGetPayload<{ include: { items: typeof PRODUCT_LINES } }>
+
+/** Splits a whole number of cents by weight. The parts always add up to exactly `cents`. */
+function splitCents(cents: number, weights: number[], total: number): number[] {
+  let before = 0
+  return weights.map((weight) => {
+    const start = total ? Math.round((cents * before) / total) : 0
+    before += weight
+    return (total ? Math.round((cents * before) / total) : 0) - start
   })
 }
 
-/** Completed refunds of these sales (or given in this period), each with the sale's product lines. */
-async function getItemRefunds(db: PrismaClient, where: Prisma.RefundWhereInput) {
+/** Each product line's price before HST, after its share of a whole-bill discount, and its HST. */
+function pricedLines(
+  sale: SaleWithLines
+): { item: SaleWithLines['items'][number]; priceCents: number; hstCents: number }[] {
+  const totals = sale.items.map((item) => item.totalCents)
+  const discounts = splitCents(sale.billDiscountCents ?? 0, totals, sumOf(totals))
+  const hst = apportionHstCents(sale, sale.items)
+  return sale.items.map((item, i) => ({
+    item,
+    priceCents: item.totalCents - discounts[i],
+    hstCents: hst[i]
+  }))
+}
+
+const sumOf = (cents: number[]): number => cents.reduce((sum, c) => sum + c, 0)
+
+/** Sales before HST for one sale. Adds up to the same cents as `pricedLines`. */
+const beforeHstCents = (sale: {
+  billDiscountCents: number | null
+  items: { totalCents: number }[]
+}): number =>
+  sale.items.length === 0
+    ? 0
+    : sumOf(sale.items.map((item) => item.totalCents)) - (sale.billDiscountCents ?? 0)
+
+/** The product lines of a sale, with just enough to work out sales before HST and cost. */
+const SOLD_LINES = {
+  where: PRODUCT_LINES.where,
+  select: { totalCents: true, costCents: true, quantity: true }
+}
+
+const refundGivenAt = (refund: { sentAt: Date | null; createdAt: Date }): Date =>
+  refund.sentAt ?? refund.createdAt
+
+interface GivenRefund {
+  refund: Refund
+  givenAt: Date
+  sale: SaleWithLines
+  /** What the refund gives back on each product line, as positive cents. */
+  lines: ReturnType<typeof pricedLines>
+  beforeHstCents: number
+}
+
+/** Refunds given in this period (optionally only on these sales), split across the sale's lines. */
+async function getRefundsGiven(
+  db: PrismaClient,
+  given: { gte?: Date; lte?: Date; lt?: Date },
+  saleIds?: string[]
+): Promise<GivenRefund[]> {
   const matching = await db.refund.findMany({
     where: {
-      AND: [{ status: 'COMPLETED', transaction: { status: { in: SALE_STATUSES } } }, where]
+      status: 'COMPLETED',
+      transaction: { status: { in: SALE_STATUSES } },
+      ...(saleIds && { transactionId: { in: saleIds } }),
+      OR: [{ sentAt: given }, { sentAt: null, createdAt: given }]
     },
     select: { id: true, transactionId: true }
   })
@@ -156,24 +215,35 @@ async function getItemRefunds(db: PrismaClient, where: Prisma.RefundWhereInput) 
   const wanted = new Set(matching.map((r) => r.id))
   const sales = await db.transaction.findMany({
     where: { id: { in: [...new Set(matching.map((r) => r.transactionId))] } },
-    include: {
-      items: { where: { lineType: 'PRODUCT', isVoided: false }, include: { product: true } },
-      refunds: { where: { status: 'COMPLETED' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }
-    }
+    include: { items: PRODUCT_LINES, refunds: { where: { status: 'COMPLETED' } } }
   })
   return sales.flatMap((sale) => {
-    let refundedBefore = 0
-    return sale.refunds.flatMap((refund) => {
-      const before = refundedBefore
-      refundedBefore += refund.amountCents
-      if (!wanted.has(refund.id) || sale.totalCents <= 0) return []
-      // Refunds are recorded per sale, not per item, so each line gives back its share. Rounding
-      // the running total means a fully refunded line always ends at exactly zero.
-      const shareOf = (cents: number): number =>
-        Math.round((cents * (before + refund.amountCents)) / sale.totalCents) -
-        Math.round((cents * before) / sale.totalCents)
-      return [{ sale, refund, shareOf }]
-    })
+    const full = pricedLines(sale)
+    const weights = full.flatMap((line) => [line.priceCents, line.hstCents])
+    // Refunds are recorded per sale, not per item. Splitting the running total, rather than each
+    // refund by itself, means a fully refunded line always ends at exactly zero.
+    let refundedCents = 0
+    let before = weights.map(() => 0)
+    return sale.refunds
+      .sort((a, b) => refundGivenAt(a).getTime() - refundGivenAt(b).getTime() || a.id - b.id)
+      .flatMap((refund) => {
+        refundedCents += refund.amountCents
+        const after = splitCents(refundedCents, weights, sale.totalCents)
+        const lines = full.map(({ item }, i) => ({
+          item,
+          priceCents: after[2 * i] - before[2 * i],
+          hstCents: after[2 * i + 1] - before[2 * i + 1]
+        }))
+        before = after
+        if (!wanted.has(refund.id)) return []
+        return {
+          refund,
+          givenAt: refundGivenAt(refund),
+          sale,
+          lines,
+          beforeHstCents: sumOf(lines.map((line) => line.priceCents))
+        }
+      })
   })
 }
 
@@ -189,7 +259,7 @@ async function getItemRefunds(db: PrismaClient, where: Prisma.RefundWhereInput) 
  *   refund happened, not the day of the original sale.
  * - Net = gross + returns (returns are negative)
  * - COGS = sum of (costCents × quantity) for line items in the period
- * - Margin = net - COGS
+ * - Margin = net before HST - COGS (see the rule above)
  */
 export async function getDailySalesSummary(
   db: PrismaClient,
@@ -211,21 +281,23 @@ export async function getDailySalesSummary(
       },
       select: {
         totalCents: true,
+        billDiscountCents: true,
         customerId: true,
-        items: { select: { isVoided: true, costCents: true, quantity: true } }
+        items: SOLD_LINES
       }
     }),
-    getRefundsGiven(db, from, to)
+    getRefundsGiven(db, { gte: from, lte: to })
   ])
 
   let grossCents = 0
+  let netBeforeHstCents = 0
   let cogsCents = 0
   const customerIds = new Set<number>()
 
   for (const tx of transactions) {
     grossCents += tx.totalCents
+    netBeforeHstCents += beforeHstCents(tx)
     for (const item of tx.items) {
-      if (item.isVoided) continue
       cogsCents += item.costCents * item.quantity
     }
     if (tx.customerId) {
@@ -233,13 +305,14 @@ export async function getDailySalesSummary(
     }
   }
 
-  const returnsCents = refunds.reduce((sum, r) => sum - r.amountCents, 0)
+  const returnsCents = refunds.reduce((sum, r) => sum - r.refund.amountCents, 0)
+  for (const r of refunds) netBeforeHstCents -= r.beforeHstCents
 
   const netCents = grossCents + returnsCents
-  const marginCents = netCents - cogsCents
+  const marginCents = netBeforeHstCents - cogsCents
   const transactionCount = transactions.length
   const avgTransactionCents = transactionCount > 0 ? Math.round(netCents / transactionCount) : 0
-  const marginPercent = netCents > 0 ? (marginCents / netCents) * 100 : 0
+  const marginPercent = netBeforeHstCents > 0 ? (marginCents / netBeforeHstCents) * 100 : 0
 
   let newCustomers = 0
   let repeatCustomers = 0
@@ -267,6 +340,7 @@ export async function getDailySalesSummary(
     grossCents,
     returnsCents,
     netCents,
+    netBeforeHstCents,
     cogsCents,
     marginCents,
     marginPercent,
@@ -281,8 +355,8 @@ export async function getDailySalesSummary(
 }
 
 /**
- * Top items by revenue in a date range, ranked descending. Revenue is after refunds given in the
- * period; units and cost are as sold (see the refund rule above).
+ * Top items by revenue in a date range, ranked descending. Revenue is before HST, after discounts
+ * and refunds given in the period; units and cost are as sold (see the refund rule above).
  */
 export async function getTopItems(
   db: PrismaClient,
@@ -297,7 +371,7 @@ export async function getTopItems(
   const from = startOfDay(parseDate(fromDate))
   const to = endOfDay(parseDate(toDate))
 
-  const [grouped, refunds] = await Promise.all([
+  const [grouped, billDiscounted, refunds] = await Promise.all([
     // Grouped by cost as well, so margin uses the cost at the time of each sale.
     db.transactionItem.groupBy({
       by: ['productId', 'costCents'],
@@ -312,7 +386,15 @@ export async function getTopItems(
       },
       _sum: { quantity: true, totalCents: true }
     }),
-    getItemRefunds(db, { createdAt: { gte: from, lte: to } })
+    db.transaction.findMany({
+      where: {
+        createdAt: { gte: from, lte: to },
+        status: { in: SALE_STATUSES },
+        billDiscountCents: { gt: 0 }
+      },
+      include: { items: PRODUCT_LINES }
+    }),
+    getRefundsGiven(db, { gte: from, lte: to })
   ])
 
   const totals = new Map<number, { quantity: number; revenueCents: number; cogsCents: number }>()
@@ -325,12 +407,17 @@ export async function getTopItems(
     entry.cogsCents += g.costCents * quantity
     totals.set(g.productId, entry)
   }
-  for (const { sale, shareOf } of refunds) {
-    for (const item of sale.items) {
-      // Items only refunded (not sold) in the period are not top sellers, so they are left out.
-      const entry = item.productId === null ? undefined : totals.get(item.productId)
-      if (entry) entry.revenueCents -= shareOf(item.totalCents)
-    }
+  const takeOff = (productId: number | null, cents: number): void => {
+    // Items only refunded (not sold) in the period are not top sellers, so they are left out.
+    const entry = productId === null ? undefined : totals.get(productId)
+    if (entry) entry.revenueCents -= cents
+  }
+  for (const sale of billDiscounted) {
+    for (const { item, priceCents } of pricedLines(sale))
+      takeOff(item.productId, item.totalCents - priceCents)
+  }
+  for (const { lines } of refunds) {
+    for (const { item, priceCents } of lines) takeOff(item.productId, priceCents)
   }
 
   const ranked = [...totals.entries()]
@@ -484,10 +571,11 @@ export async function getDailySalesBreakdown(
       select: {
         createdAt: true,
         totalCents: true,
-        items: { select: { isVoided: true, costCents: true, quantity: true } }
+        billDiscountCents: true,
+        items: SOLD_LINES
       }
     }),
-    getRefundsGiven(db, from, to)
+    getRefundsGiven(db, { gte: from, lte: to })
   ])
 
   const byDate = new Map<
@@ -496,6 +584,7 @@ export async function getDailySalesBreakdown(
       transactionCount: number
       grossCents: number
       returnsCents: number
+      netBeforeHstCents: number
       cogsCents: number
     }
   >()
@@ -505,6 +594,7 @@ export async function getDailySalesBreakdown(
       transactionCount: 0,
       grossCents: 0,
       returnsCents: 0,
+      netBeforeHstCents: 0,
       cogsCents: 0
     }
     byDate.set(key, entry)
@@ -515,25 +605,31 @@ export async function getDailySalesBreakdown(
     const entry = dayOf(tx.createdAt)
     entry.transactionCount++
     entry.grossCents += tx.totalCents
+    entry.netBeforeHstCents += beforeHstCents(tx)
     for (const item of tx.items) {
-      if (item.isVoided) continue
       entry.cogsCents += item.costCents * item.quantity
     }
   }
   // A day with a refund but no sales still gets a row.
-  for (const refund of refunds) dayOf(refund.createdAt).returnsCents -= refund.amountCents
+  for (const r of refunds) {
+    const entry = dayOf(r.givenAt)
+    entry.returnsCents -= r.refund.amountCents
+    entry.netBeforeHstCents -= r.beforeHstCents
+  }
 
   const result: DailySalesRow[] = Array.from(byDate.entries())
     .map(([date, data]) => {
       const netCents = data.grossCents + data.returnsCents
-      const marginCents = netCents - data.cogsCents
-      const marginPercent = netCents > 0 ? (marginCents / netCents) * 100 : 0
+      const { netBeforeHstCents } = data
+      const marginCents = netBeforeHstCents - data.cogsCents
+      const marginPercent = netBeforeHstCents > 0 ? (marginCents / netBeforeHstCents) * 100 : 0
       return {
         date,
         transactionCount: data.transactionCount,
         grossCents: data.grossCents,
         returnsCents: data.returnsCents,
         netCents,
+        netBeforeHstCents,
         cogsCents: data.cogsCents,
         marginCents,
         marginPercent
@@ -569,7 +665,7 @@ export async function getSalesByTender(
       },
       include: { tenders: { select: { method: true, amountCents: true } } }
     }),
-    getRefundsGiven(db, from, to)
+    getRefundsGiven(db, { gte: from, lte: to })
   ])
 
   const byTender = { CASH: 0, CARD: 0, E_TRANSFER: 0, PHARMACY_CREDIT: 0 }
@@ -595,7 +691,7 @@ export async function getSalesByTender(
       byTender[tx.tenderType] += nonTabAmount
     }
   }
-  for (const r of refunds) {
+  for (const { refund: r } of refunds) {
     byTender[r.type === 'TAB_CREDIT' ? 'PHARMACY_CREDIT' : r.type] -= r.amountCents
   }
 
@@ -639,7 +735,7 @@ export async function getCashierTotals(
         createdAt: { gte: from, lte: to }
       }
     }),
-    getRefundsGiven(db, from, to)
+    getRefundsGiven(db, { gte: from, lte: to })
   ])
 
   const byUser = new Map<
@@ -678,7 +774,7 @@ export async function getCashierTotals(
       entry.discountsCents += tx.discountApplied ?? 0
     }
   }
-  for (const r of refunds) cashierOf(r.transaction).totalSalesCents -= r.amountCents
+  for (const r of refunds) cashierOf(r.sale).totalSalesCents -= r.refund.amountCents
 
   const userIds = Array.from(byUser.keys()).filter((id) => id !== 0)
   // Only id + name are used below — avoid pulling passwordHash and other
@@ -879,7 +975,7 @@ export async function getCustomerActivityReport(
       },
       select: { customerId: true, totalCents: true }
     }),
-    getRefundsGiven(db, from, to)
+    getRefundsGiven(db, { gte: from, lte: to })
   ])
 
   const byCustomer = new Map<number, { transactionCount: number; totalSpentCents: number }>()
@@ -891,8 +987,8 @@ export async function getCustomerActivityReport(
     byCustomer.set(tx.customerId, existing)
   }
   for (const r of refunds) {
-    const customer = byCustomer.get(r.transaction.customerId ?? 0)
-    if (customer) customer.totalSpentCents -= r.amountCents
+    const customer = byCustomer.get(r.sale.customerId ?? 0)
+    if (customer) customer.totalSpentCents -= r.refund.amountCents
   }
 
   const customerIds = Array.from(byCustomer.keys())
@@ -1143,55 +1239,27 @@ function apportionHstCents(
   return hstCents
 }
 
-type ProductItemForReport = Pick<
-  TransactionItem,
-  | 'productId'
-  | 'quantity'
-  | 'costCents'
-  | 'unitPriceCents'
-  | 'discountCents'
-  | 'totalCents'
-  | 'hstApplied'
-> & { product: { name: string } | null }
-
-/** Builds report rows for one transaction's PRODUCT items, dated to `reportDate`. */
-function buildCompleteProductSaleRows(
-  tx: Pick<Transaction, 'taxCents' | 'receiptNumber'>,
-  items: ProductItemForReport[],
-  reportDate: Date
-): CompleteProductSaleRow[] {
-  const hstCentsByItem = apportionHstCents(tx, items)
-  return items.map((item, i) => {
-    const hstCents = hstCentsByItem[i]
-    const discountCents = item.discountCents ?? 0
-    return {
-      date: localDateString(reportDate),
-      receiptNumber: tx.receiptNumber,
-      productName: item.product?.name ?? 'Unknown',
-      quantity: item.quantity,
-      supplierCostCents: item.costCents,
-      retailCostCents: item.unitPriceCents,
-      discountCents,
-      hstCents,
-      totalPriceCents: item.totalCents,
-      profitCents: item.totalCents - item.costCents * item.quantity - hstCents
-    }
-  })
+/** Report rows for one sale's product lines, dated to `reportDate`. Prices are before HST. */
+function buildSaleRows(sale: SaleWithLines, reportDate: Date): CompleteProductSaleRow[] {
+  return pricedLines(sale).map(({ item, priceCents, hstCents }) => ({
+    date: localDateString(reportDate),
+    receiptNumber: sale.receiptNumber,
+    productName: item.product?.name ?? 'Unknown',
+    quantity: item.quantity,
+    supplierCostCents: item.costCents,
+    retailCostCents: item.unitPriceCents,
+    discountCents: (item.discountCents ?? 0) + item.totalCents - priceCents,
+    hstCents,
+    totalPriceCents: priceCents,
+    profitCents: priceCents - item.costCents * item.quantity
+  }))
 }
 
-type ItemRefund = Awaited<ReturnType<typeof getItemRefunds>>[number]
-
-/** One row per product line given back by a refund. No units and no cost: see the refund rule. */
-function buildRefundRows(
-  { sale, shareOf }: ItemRefund,
-  reportDate: Date
-): CompleteProductSaleRow[] {
-  const hstCentsByItem = apportionHstCents(sale, sale.items)
-  return sale.items.flatMap((item, i) => {
-    const priceCents = shareOf(item.totalCents)
-    const hstCents = shareOf(hstCentsByItem[i])
-    if (priceCents === 0 && hstCents === 0) return []
-    return {
+/** One row per product line given back by a refund. No units and no cost: see the rule above. */
+function buildRefundRows({ sale, lines }: GivenRefund, reportDate: Date): CompleteProductSaleRow[] {
+  return lines
+    .filter(({ priceCents, hstCents }) => priceCents !== 0 || hstCents !== 0)
+    .map(({ item, priceCents, hstCents }) => ({
       date: localDateString(reportDate),
       receiptNumber: sale.receiptNumber,
       productName: `Refund: ${item.product?.name ?? 'Unknown'}`,
@@ -1201,18 +1269,19 @@ function buildRefundRows(
       discountCents: 0,
       hstCents: 0 - hstCents,
       totalPriceCents: 0 - priceCents,
-      profitCents: hstCents - priceCents
-    }
-  })
+      profitCents: 0 - priceCents
+    }))
 }
 
 /**
- * When each of these customers' tab sales (SALE_CHARGE) became fully paid off, by sale id. Sales
- * still owing are left out.
+ * When each of these customers' tab sales (SALE_CHARGE) became fully paid off, by sale id. A sale
+ * covered by credit already on the account is paid off the moment it is made. Sales still owing are
+ * left out.
  *
  * Same FIFO debit/credit offsetting as `getCustomerDebtBreakdown`
  * (customerQueries.ts), but instead of returning what's still outstanding,
- * this tracks the moment each debit's `remainingCents` reaches exactly 0.
+ * this tracks the moment each debit's `remainingCents` reaches exactly 0. The two must treat the
+ * same entry types as debt.
  */
 async function getDebtPayoffDates(
   db: PrismaClient,
@@ -1238,8 +1307,12 @@ async function getDebtPayoffDates(
 
     for (const entry of ledgerEntries) {
       if (entry.amountCents < 0) {
-        // An opening balance has no sale, but it is the oldest debt, so payments reach it first.
-        if (entry.type === 'SALE_CHARGE' || entry.type === 'OPENING_BALANCE') {
+        // Opening balances and adjustments have no sale, but they use up credit and payments too.
+        if (
+          entry.type === 'SALE_CHARGE' ||
+          entry.type === 'MANUAL_ADJUSTMENT' ||
+          entry.type === 'OPENING_BALANCE'
+        ) {
           let debitRemaining = -entry.amountCents
           if (creditBalance > 0) {
             const offset = Math.min(creditBalance, debitRemaining)
@@ -1248,6 +1321,8 @@ async function getDebtPayoffDates(
           }
           if (debitRemaining > 0) {
             outstanding.push({ remainingCents: debitRemaining, transactionId: entry.transactionId })
+          } else if (entry.type === 'SALE_CHARGE' && entry.transactionId) {
+            payoffs.set(entry.transactionId, entry.createdAt)
           }
         }
         continue
@@ -1265,6 +1340,9 @@ async function getDebtPayoffDates(
       }
       creditBalance += creditRemaining
     }
+    // A sale can have two tab lines. It is only paid off once nothing on it is owing.
+    for (const debit of outstanding)
+      if (debit.remainingCents > 0 && debit.transactionId) payoffs.delete(debit.transactionId)
   }
   return payoffs
 }
@@ -1273,7 +1351,7 @@ async function getDebtPayoffDates(
  * One row per PRODUCT line item sold in [fromDate, toDate], plus one per line given back by a
  * refund, for a full, exportable product-level sales report. Sales put on a tab (non-zero
  * `tabAmountCents`) are dated to the day the tab was fully paid off, because the products only
- * count as sold once paid for. A refund on one is dated the same way, or to the refund if later.
+ * count as sold once paid for. That is the day of the sale if credit on the account covered it. A refund on one is dated the same way, or to the refund if later.
  */
 export async function getCompleteProductSales(
   db: PrismaClient,
@@ -1287,55 +1365,54 @@ export async function getCompleteProductSales(
   const from = startOfDay(parseDate(fromDate))
   const to = endOfDay(parseDate(toDate))
   const inPeriod = (date: Date): boolean => date >= from && date <= to
-  const items = {
-    where: { lineType: 'PRODUCT' as const, isVoided: false },
-    include: { product: true }
-  }
 
-  const [paidSales, periodRefunds, credits] = await Promise.all([
+  const [paidSales, periodRefunds, ledgerActivity] = await Promise.all([
     db.transaction.findMany({
       where: {
         createdAt: { gte: from, lte: to },
         status: { in: SALE_STATUSES },
         OR: [{ tabAmountCents: null }, { tabAmountCents: 0 }]
       },
-      include: { items }
+      include: { items: PRODUCT_LINES }
     }),
-    getItemRefunds(db, { createdAt: { gte: from, lte: to } }),
-    // Only customers with a credit-side entry in range could have paid off a tab in range.
+    getRefundsGiven(db, { gte: from, lte: to }),
+    // A tab sale is paid off by a payment, or at once by credit already on the account.
     db.creditLedgerEntry.findMany({
-      where: { createdAt: { gte: from, lte: to }, amountCents: { gt: 0 } },
+      where: {
+        createdAt: { gte: from, lte: to },
+        OR: [{ amountCents: { gt: 0 } }, { type: 'SALE_CHARGE' }]
+      },
       select: { customerId: true },
       distinct: ['customerId']
     })
   ])
 
-  const customerIds = new Set(credits.map((c) => c.customerId))
+  const customerIds = new Set(ledgerActivity.map((c) => c.customerId))
   for (const { sale } of periodRefunds) {
     if (sale.tabAmountCents && sale.customerId) customerIds.add(sale.customerId)
   }
   const payoffs = await getDebtPayoffDates(db, [...customerIds])
   const paidOffIds = [...payoffs].filter(([, date]) => inPeriod(date)).map(([id]) => id)
   const [paidOffSales, earlierRefunds] = await Promise.all([
-    db.transaction.findMany({ where: { id: { in: paidOffIds } }, include: { items } }),
-    getItemRefunds(db, { transactionId: { in: paidOffIds }, createdAt: { lt: from } })
+    db.transaction.findMany({
+      where: { id: { in: paidOffIds }, status: { in: SALE_STATUSES } },
+      include: { items: PRODUCT_LINES }
+    }),
+    getRefundsGiven(db, { lt: from }, paidOffIds)
   ])
 
   const rows = [
-    ...paidSales.flatMap((tx) => buildCompleteProductSaleRows(tx, tx.items, tx.createdAt)),
-    ...paidOffSales.flatMap((tx) =>
-      buildCompleteProductSaleRows(tx, tx.items, payoffs.get(tx.id) as Date)
-    )
+    ...paidSales.flatMap((sale) => buildSaleRows(sale, sale.createdAt)),
+    ...paidOffSales.flatMap((sale) => buildSaleRows(sale, payoffs.get(sale.id) as Date))
   ]
-  for (const itemRefund of [...periodRefunds, ...earlierRefunds]) {
-    const { sale, refund } = itemRefund
-    let date = refund.createdAt
-    if (sale.tabAmountCents) {
-      const paidOff = payoffs.get(sale.id)
+  for (const given of [...periodRefunds, ...earlierRefunds]) {
+    let date = given.givenAt
+    if (given.sale.tabAmountCents) {
+      const paidOff = payoffs.get(given.sale.id)
       if (!paidOff) continue // still owing, so the sale is not in this report yet either
       if (paidOff > date) date = paidOff
     }
-    if (inPeriod(date)) rows.push(...buildRefundRows(itemRefund, date))
+    if (inPeriod(date)) rows.push(...buildRefundRows(given, date))
   }
   // Stable sort: a sale's own lines stay ahead of its refund.
   rows.sort(

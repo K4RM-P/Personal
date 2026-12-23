@@ -179,7 +179,9 @@ export async function exportRefunds(db: PrismaClient): Promise<{ refunds: unknow
       refundedByUserId: r.refundedByUserId,
       refundedByName: r.refundedBy.fullName,
       status: r.status,
-      createdAt: r.createdAt
+      createdAt: r.createdAt,
+      sentAt: r.sentAt,
+      sentByUserId: r.sentByUserId
     }))
   }
 }

@@ -4,6 +4,7 @@ import * as React from 'react'
 import { FileBarChart2, PackageSearch, Search, ArrowUp, ArrowDown, ArrowUpDown } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription } from '../components/ui/Card'
 import { Alert } from '../components/ui/Alert'
+import { PendingRefundsCard } from '../components/PendingRefundsCard'
 import { EmptyState } from '../components/ui/EmptyState'
 import { cn } from '../lib/utils'
 import { formatCurrency } from '@shared/formatCurrency'
@@ -299,6 +300,10 @@ function DashboardPage(): React.JSX.Element {
           <span className="font-bold tabular-nums">{formatCurrency(sales.netCents)}</span>
         </div>
         <div className="flex justify-between border-b border-[var(--border)] pb-1">
+          <span className="text-[var(--muted-foreground)]">Net before HST</span>
+          <span className="tabular-nums">{formatCurrency(sales.netBeforeHstCents)}</span>
+        </div>
+        <div className="flex justify-between border-b border-[var(--border)] pb-1">
           <span className="text-[var(--muted-foreground)]">COGS</span>
           <span className="tabular-nums">{formatCurrency(sales.cogsCents)}</span>
         </div>
@@ -578,8 +583,8 @@ function DailySalesTable({ rows }: { rows: DailySalesRow[] }): React.JSX.Element
       <CardHeader>
         <CardTitle>Daily Sales</CardTitle>
         <CardDescription>
-          Refunds count on the day they were given. The cost of refunded goods stays with the sale.
-          Click a column to sort.
+          Margin is sales before HST, less cost. Refunds count on the day they were given, and the
+          cost of refunded goods stays with the sale. Click a column to sort.
         </CardDescription>
       </CardHeader>
       <div className="overflow-x-auto">
@@ -591,6 +596,7 @@ function DailySalesTable({ rows }: { rows: DailySalesRow[] }): React.JSX.Element
               {th('Gross', 'grossCents', 'right')}
               {th('Returns', 'returnsCents', 'right')}
               {th('Net', 'netCents', 'right')}
+              {th('Net before HST', 'netBeforeHstCents', 'right')}
               {th('Margin%', 'marginPercent', 'right')}
             </tr>
           </thead>
@@ -611,12 +617,15 @@ function DailySalesTable({ rows }: { rows: DailySalesRow[] }): React.JSX.Element
                 <td className="py-3 pr-3 text-right font-semibold tabular-nums">
                   {formatCurrency(row.netCents)}
                 </td>
+                <td className="py-3 pr-3 text-right tabular-nums">
+                  {formatCurrency(row.netBeforeHstCents)}
+                </td>
                 <td className="py-3 text-right tabular-nums">{formatPercent(row.marginPercent)}</td>
               </tr>
             ))}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-[var(--muted-foreground)]">
+                <td colSpan={7} className="py-6 text-center text-[var(--muted-foreground)]">
                   No sales in this period.
                 </td>
               </tr>
@@ -671,7 +680,8 @@ function CompleteProductSalesTable({
         <CardDescription>
           Every product line sold, one row per line. Refunds have their own rows on the day they
           were given. A partial refund is shared across the lines of its sale. Products put on a tab
-          appear on the date the tab was fully paid off. Click a column to sort.
+          appear on the date the tab was fully paid off, or right away if credit on the account
+          covered them. Total Price and Profit are before HST. Click a column to sort.
           {sortedAll.length > DISPLAY_CAP &&
             ` Showing the first ${DISPLAY_CAP.toLocaleString()} of ${sortedAll.length.toLocaleString()} — use Export CSV for the full list.`}
         </CardDescription>
@@ -1521,6 +1531,8 @@ function CustomerReportsPage(): React.JSX.Element {
 
 export function ReportsScreen(): React.JSX.Element {
   const [activeTab, setActiveTab] = React.useState<ReportTab>('dashboard')
+  // Changes when a refund is marked as sent, so the open report loads again.
+  const [version, setVersion] = React.useState(0)
 
   return (
     <div className="space-y-6">
@@ -1551,11 +1563,13 @@ export function ReportsScreen(): React.JSX.Element {
         ))}
       </div>
 
-      {activeTab === 'dashboard' && <DashboardPage />}
-      {activeTab === 'sales' && <SalesReportsPage />}
+      <PendingRefundsCard onSent={() => setVersion((v) => v + 1)} />
+
+      {activeTab === 'dashboard' && <DashboardPage key={version} />}
+      {activeTab === 'sales' && <SalesReportsPage key={version} />}
       {activeTab === 'inventory' && <InventoryReportsPage />}
-      {activeTab === 'cashiers' && <CashierReportsPage />}
-      {activeTab === 'customers' && <CustomerReportsPage />}
+      {activeTab === 'cashiers' && <CashierReportsPage key={version} />}
+      {activeTab === 'customers' && <CustomerReportsPage key={version} />}
     </div>
   )
 }

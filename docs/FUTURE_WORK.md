@@ -45,8 +45,7 @@ real exposure. At minimum: password-protect the backup archive.
 ## 4. Reports system — Phase 2/3 (A7, A8)
 
 - A7: done. One refund rule for every report, CSV and the report email (see `getRefundsGiven` in
-  `reportQueries.ts`, tests in `refundReports.test.ts`). Still open: an e-transfer refund is saved as
-  PENDING and nothing in the app can mark it as sent, so reports never count it.
+  `reportQueries.ts`, tests in `refundReports.test.ts`, `reportMargin.test.ts` and `eTransferRefunds.test.ts`).
 - A8: customer acquisition/frequency reports, Pharmacy Credit health report (adoption %, average
   balance, overdue accounts), low-stock alerts, period-over-period comparison, PDF export.
   Excel export is not built. Its unused stub was removed; the CSV exports open in Excel.

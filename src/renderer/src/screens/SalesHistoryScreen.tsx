@@ -2,6 +2,7 @@ import * as React from 'react'
 import { CheckCircle2, Copy, Loader2, Receipt, XCircle } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardDescription } from '../components/ui/Card'
 import { RefundWorkflowModal } from '../components/RefundWorkflowModal'
+import { PendingRefundsCard } from '../components/PendingRefundsCard'
 import { ViewSaleModal } from '../components/ViewSaleModal'
 import { EmptyState } from '../components/ui/EmptyState'
 import { formatCurrency } from '@shared/formatCurrency'
@@ -66,6 +67,7 @@ export function SalesHistoryScreen(): React.JSX.Element {
   const [toDate, setToDate] = React.useState(today)
   const [query, setQuery] = React.useState('')
   const [refundTargetId, setRefundTargetId] = React.useState<string | null>(null)
+  const [refundsMade, setRefundsMade] = React.useState(0)
   const [viewTargetId, setViewTargetId] = React.useState<string | null>(null)
   const [printingId, setPrintingId] = React.useState<string | null>(null)
   const [printError, setPrintError] = React.useState<string | null>(null)
@@ -122,6 +124,8 @@ export function SalesHistoryScreen(): React.JSX.Element {
           {!isManager && ' • last 24 hours only'}
         </p>
       </div>
+
+      {isManager && <PendingRefundsCard reloadKey={refundsMade} onSent={() => void load()} />}
 
       <Card>
         <div className="flex flex-wrap items-end gap-3">
@@ -241,6 +245,11 @@ export function SalesHistoryScreen(): React.JSX.Element {
                         {sale.refundedCents > 0 && (
                           <span>• refunded {formatCurrency(sale.refundedCents)}</span>
                         )}
+                        {sale.pendingRefundCents > 0 && (
+                          <span className="font-semibold text-[var(--warning)]">
+                            • {formatCurrency(sale.pendingRefundCents)} e-transfer not sent yet
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -296,7 +305,9 @@ export function SalesHistoryScreen(): React.JSX.Element {
           manager={user}
           onClose={(refunded) => {
             setRefundTargetId(null)
-            if (refunded) void load()
+            if (!refunded) return
+            setRefundsMade((n) => n + 1)
+            void load()
           }}
         />
       )}

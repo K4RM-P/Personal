@@ -21,13 +21,14 @@ export function formatPercent(value: number): string {
 }
 
 export const dailySalesCsv = (rows: DailySalesRow[]): CsvTable => ({
-  headers: ['Date', 'Transactions', 'Gross', 'Returns', 'Net', 'Margin%'],
+  headers: ['Date', 'Transactions', 'Gross', 'Returns', 'Net', 'Net before HST', 'Margin%'],
   rows: rows.map((r) => [
     r.date,
     String(r.transactionCount),
     money(r.grossCents),
     money(r.returnsCents),
     money(r.netCents),
+    money(r.netBeforeHstCents),
     formatPercent(r.marginPercent)
   ])
 })

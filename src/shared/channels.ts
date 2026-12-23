@@ -140,6 +140,8 @@ export const IPC = {
   REFUND_SEARCH_SALES: 'refund:searchSales',
   REFUND_GET_SALE_DETAILS: 'refund:getSaleDetails',
   REFUND_PROCESS: 'refund:process',
+  REFUND_LIST_PENDING: 'refund:listPending',
+  REFUND_MARK_SENT: 'refund:markSent',
 
   // Compliance & ledger channels (Stage 6/8)
   COMPLIANCE_SEARCH_RX: 'compliance:searchRx',

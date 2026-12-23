@@ -155,7 +155,7 @@ export function RefundWorkflowModal({
       const messages: Record<RefundType, string> = {
         CASH: `Refund of ${formatCurrency(amountCents)} processed. Give customer cash.`,
         CARD: 'Refund processed. Customer will see credit within 1-3 business days.',
-        E_TRANSFER: `Refund recorded. Manager must initiate e-transfer to ${opts?.customerEmail} for ${formatCurrency(amountCents)}.`,
+        E_TRANSFER: `Refund recorded. A manager still needs to send ${formatCurrency(amountCents)} by e-transfer to ${opts?.customerEmail}, then mark it as sent in Past Sales or Reports.`,
         TAB_CREDIT: `Refund deposited to the customer's tab.`
       }
       setSuccessMessage(messages[type])

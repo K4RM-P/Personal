@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import { PrismaClient } from '@prisma/client'
 import { IPC } from '../../shared/channels'
 import type {
+  PendingRefund,
   ProcessRefundPayload,
   ProcessRefundResult,
   SaleDateRange,
@@ -10,11 +11,13 @@ import type {
 } from '../../shared/types'
 import {
   getSaleDetailsForRefund,
+  listPendingRefunds,
+  markRefundSent,
   processRefund,
   searchSalesForRefund
 } from '../db/queries/refundQueries'
 import { startOfDay, endOfDay } from '../db/queries/reportQueries'
-import { getSession } from '../auth/session'
+import { getSession, requireManager } from '../auth/session'
 import { drawerAfterRefund } from '../hardware/drawerTriggers'
 import { log } from '../logging/logger'
 import { assertLicenseAllows } from '../license/licenseRuntime'
@@ -66,6 +69,20 @@ export function registerRefundHandlers(db: PrismaClient): void {
       return getSaleDetailsForRefund(db, args.transactionId)
     }
   )
+
+  // Unlike the refund itself, sending happens later and away from the till, so these two need a
+  // manager to be signed in. An id from the renderer is not enough.
+  ipcMain.handle(IPC.REFUND_LIST_PENDING, async (): Promise<PendingRefund[]> => {
+    requireManager()
+    return listPendingRefunds(db)
+  })
+
+  ipcMain.handle(IPC.REFUND_MARK_SENT, async (_e, args: { refundId: number }): Promise<void> => {
+    const { userId } = requireManager()
+    assertLicenseAllows('refund')
+    const refund = await markRefundSent(db, Number(args.refundId), userId)
+    log('REFUND_SENT', { refundId: refund.id, amountCents: refund.amountCents })
+  })
 
   ipcMain.handle(
     IPC.REFUND_PROCESS,
