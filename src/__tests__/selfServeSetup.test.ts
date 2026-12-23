@@ -339,6 +339,7 @@ describe('practice mode', () => {
     for (const channel of [
       IPC.TERMINAL_CHARGE,
       IPC.REFUND_PROCESS,
+      IPC.REFUND_MARK_SENT,
       IPC.TRANSACTION_VOID,
       IPC.CUSTOMER_ADD_FUNDS,
       IPC.BLISTER_DISPENSE,

@@ -20,6 +20,7 @@ export type LogEventType =
   | 'CUSTOMER_IMPORT'
   | 'CUSTOMER_IMPORT_UNDONE'
   | 'REFUND_ISSUED'
+  | 'REFUND_SENT'
   | 'CATALOG_IMPORT'
   | 'BACKUP_RUN'
   | 'BACKUP_FAILED'

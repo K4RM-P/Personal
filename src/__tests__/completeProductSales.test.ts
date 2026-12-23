@@ -112,13 +112,13 @@ describe('getCompleteProductSales', () => {
     expect(aspirin.totalPriceCents).toBe(1450)
     // taxable base 1450 of 2350 total taxable -> apportioned tax = round(172 * 1450/2350) = 106
     expect(aspirin.hstCents).toBe(106)
-    // profit = totalPrice - cost*qty - hst = 1450 - 450 - 106 = 894
-    expect(aspirin.profitCents).toBe(894)
+    // totalPrice is already before HST, so profit = totalPrice - cost*qty = 1450 - 450
+    expect(aspirin.profitCents).toBe(1000)
 
     const vitaminC = rows.find((r) => r.productName === 'Vitamin C')!
     // remainder assigned to last taxable line: 172 - 106 = 66
     expect(vitaminC.hstCents).toBe(66)
-    expect(vitaminC.profitCents).toBe(900 - 300 - 66)
+    expect(vitaminC.profitCents).toBe(900 - 300)
 
     // HST sums exactly back to the transaction's stored taxCents
     expect(aspirin.hstCents + vitaminC.hstCents).toBe(172)

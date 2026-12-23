@@ -172,6 +172,9 @@ export function ViewSaleModal({
                   >
                     <span>
                       {new Date(refund.createdAt).toLocaleDateString()} • {refund.type}
+                      {refund.status === 'PENDING' && ' • not sent yet'}
+                      {refund.sentAt &&
+                        ` • sent ${new Date(refund.sentAt).toLocaleDateString()}`}
                     </span>
                     <span className="tabular-nums">{formatCurrency(refund.amountCents)}</span>
                   </div>

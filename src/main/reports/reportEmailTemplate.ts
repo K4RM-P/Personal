@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import { formatCurrency } from '../../shared/formatCurrency'
 import type { ReportEmailInterval } from '../../shared/reportEmail'
+import { listPendingRefunds } from '../db/queries/refundQueries'
 import { getStoreInfo } from '../db/queries/settingsQueries'
 import {
   getDailySalesSummary,
@@ -89,6 +90,15 @@ function table(headers: string[], rows: string[][]): string {
   return `<table style="${styles.table}"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`
 }
 
+function pendingNote(pending: { amountCents: number }[]): string {
+  if (pending.length === 0) return ''
+  const total = formatCurrency(pending.reduce((sum, r) => sum + r.amountCents, 0))
+  const subject = pending.length === 1 ? '1 e-transfer refund' : `${pending.length} e-transfer refunds`
+  return `<p style="font-size:13px;color:#b45309;margin-top:8px;">
+        ${subject} (${total}) ${pending.length === 1 ? 'is' : 'are'} waiting to be sent and not counted yet. A manager can mark them as sent in Reports.
+      </p>`
+}
+
 export async function buildReportEmailDigest(
   db: PrismaClient,
   interval: ReportEmailInterval
@@ -96,7 +106,7 @@ export async function buildReportEmailDigest(
   const now = new Date()
   const { fromDate, toDate, label } = resolvePeriod(interval, now)
 
-  const [store, summary, tender, topItems, slowItems, daily, cashiers, inventory, credit, alerts] =
+  const [store, summary, tender, topItems, slowItems, daily, cashiers, inventory, credit, alerts, pending] =
     await Promise.all([
       getStoreInfo(db),
       getDailySalesSummary(db, fromDate, toDate),
@@ -107,7 +117,8 @@ export async function buildReportEmailDigest(
       getCashierTotals(db, fromDate, toDate),
       getCurrentInventoryValuation(db),
       getCreditHealth(db),
-      getAlerts(db)
+      getAlerts(db),
+      listPendingRefunds(db)
     ])
 
   const html = `<!doctype html>
@@ -125,12 +136,17 @@ export async function buildReportEmailDigest(
         ${stat('Gross Sales', formatCurrency(summary.grossCents))}
         ${stat('Returns', formatCurrency(summary.returnsCents))}
         ${stat('Net Sales', formatCurrency(summary.netCents))}
+        ${stat('Net Before HST', formatCurrency(summary.netBeforeHstCents))}
         ${stat('Margin', `${formatCurrency(summary.marginCents)} (${summary.marginPercent.toFixed(1)}%)`)}
         ${stat('Transactions', String(summary.transactionCount))}
         ${stat('Avg. Sale', formatCurrency(summary.avgTransactionCents))}
         ${stat('New Customers', String(summary.newCustomers))}
         ${stat('Repeat Customers', String(summary.repeatCustomers))}
       </div>
+      <p style="font-size:12px;color:#6b7280;margin-top:8px;">
+        Margin is sales before HST, less cost.
+      </p>
+      ${pendingNote(pending)}
     </div>
 
     ${
@@ -138,13 +154,14 @@ export async function buildReportEmailDigest(
         ? `<div style="${styles.section}">
       <h2 style="${styles.h2}">Daily Breakdown</h2>
       ${table(
-        ['Date', 'Transactions', 'Gross', 'Returns', 'Net', 'Margin'],
+        ['Date', 'Transactions', 'Gross', 'Returns', 'Net', 'Net Before HST', 'Margin'],
         daily.map((d) => [
           d.date,
           String(d.transactionCount),
           formatCurrency(d.grossCents),
           formatCurrency(d.returnsCents),
           formatCurrency(d.netCents),
+          formatCurrency(d.netBeforeHstCents),
           `${d.marginPercent.toFixed(1)}%`
         ])
       )}

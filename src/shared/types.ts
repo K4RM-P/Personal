@@ -192,6 +192,19 @@ export interface SaleSearchResult {
   tenderType: string
   status: string
   refundedCents: number
+  /** The part of refundedCents that is an e-transfer nobody has marked as sent yet. */
+  pendingRefundCents: number
+}
+
+/** An e-transfer refund that was promised but not marked as sent. */
+export interface PendingRefund {
+  id: number
+  receiptNumber: string
+  customerName: string | null
+  customerEmail: string | null
+  amountCents: number
+  createdAt: string
+  saleVoided: boolean
 }
 
 /** Optional inclusive date-range bound for sale search/history queries. */
@@ -465,6 +478,8 @@ export interface SalesSummary {
   grossCents: number
   returnsCents: number
   netCents: number
+  /** Goods sold after discounts and refunds, without HST. Margin is this less cost. */
+  netBeforeHstCents: number
   cogsCents: number
   marginCents: number
   marginPercent: number
@@ -504,6 +519,7 @@ export interface DailySalesRow {
   grossCents: number
   returnsCents: number
   netCents: number
+  netBeforeHstCents: number
   cogsCents: number
   marginCents: number
   marginPercent: number

@@ -1,7 +1,8 @@
 import type { PrismaClient, Refund, RefundStatus } from '@prisma/client'
-import type { RefundType, SaleRefundDetail, SaleSearchResult } from '../../../shared/types'
+import type { PendingRefund, RefundType, SaleRefundDetail, SaleSearchResult } from '../../../shared/types'
 import { getActiveProvider } from '../../payment/paymentService'
 import { customerLedgerInternals } from './customerQueries'
+import { clearReportCache } from './reportQueries'
 
 /**
  * Sales list backing both the "Refund Past Sales" flow and the Past Sales tab
@@ -34,7 +35,7 @@ export async function searchSalesForRefund(
     include: {
       customer: { select: { firstName: true, lastName: true } },
       user: { select: { fullName: true } },
-      refunds: { select: { amountCents: true } },
+      refunds: { select: { amountCents: true, status: true } },
       _count: { select: { items: true } }
     }
   })
@@ -48,7 +49,11 @@ export async function searchSalesForRefund(
     totalCents: tx.totalCents,
     tenderType: tx.tenderType,
     status: tx.status,
-    refundedCents: tx.refunds.reduce((sum, r) => sum + r.amountCents, 0)
+    refundedCents: tx.refunds.reduce((sum, r) => sum + r.amountCents, 0),
+    pendingRefundCents: tx.refunds.reduce(
+      (sum, r) => sum + (r.status === 'PENDING' ? r.amountCents : 0),
+      0
+    )
   }))
 }
 
@@ -83,7 +88,7 @@ export interface ProcessRefundInput {
  * Create a Refund record for a past sale, reversing money via the appropriate
  * channel: CASH is a plain record (cash handed over at the till), CARD reverses
  * the original charge through the payment adapter, E_TRANSFER is recorded
- * PENDING until the manager sends the transfer manually, and TAB_CREDIT posts a
+ * PENDING until a manager sends the transfer and marks it (see markRefundSent), and TAB_CREDIT posts a
  * REFUND_CREDIT ledger entry to the customer's Pharmacy Credit balance.
  */
 export async function processRefund(db: PrismaClient, input: ProcessRefundInput): Promise<Refund> {
@@ -118,7 +123,7 @@ export async function processRefund(db: PrismaClient, input: ProcessRefundInput)
     }
   }
 
-  return db.$transaction(async (tx) => {
+  const saved = await db.$transaction(async (tx) => {
     const sale = await tx.transaction.findUniqueOrThrow({
       where: { id: input.transactionId },
       include: { refunds: true }
@@ -190,4 +195,46 @@ export async function processRefund(db: PrismaClient, input: ProcessRefundInput)
 
     return refund
   })
+  clearReportCache()
+  return saved
+}
+
+/** E-transfer refunds a manager still has to send, oldest first. Reports do not count them yet. */
+export async function listPendingRefunds(db: PrismaClient): Promise<PendingRefund[]> {
+  const refunds = await db.refund.findMany({
+    where: { type: 'E_TRANSFER', status: 'PENDING' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    include: { transaction: { include: { customer: true } } }
+  })
+  return refunds.map(({ transaction: { customer, ...sale }, ...r }) => ({
+    id: r.id,
+    receiptNumber: sale.receiptNumber,
+    customerName: customer ? `${customer.firstName} ${customer.lastName}` : null,
+    customerEmail: r.customerEmail,
+    amountCents: r.amountCents,
+    createdAt: r.createdAt.toISOString(),
+    saleVoided: sale.status === 'VOIDED'
+  }))
+}
+
+/**
+ * Records that a manager has sent an e-transfer refund. From then on it counts in every report, on
+ * today's date. The sale is not touched. Only the first call changes anything, so a double click or
+ * a second register cannot move the date or count it twice.
+ */
+export async function markRefundSent(
+  db: PrismaClient,
+  refundId: number,
+  managerId: number
+): Promise<Refund> {
+  const manager = await db.user.findUnique({ where: { id: managerId } })
+  if (manager?.role !== 'MANAGER') throw new Error('Refunds must be authorized by a Manager.')
+  await db.refund.updateMany({
+    where: { id: refundId, type: 'E_TRANSFER', status: 'PENDING' },
+    data: { status: 'COMPLETED', sentAt: new Date(), sentByUserId: managerId }
+  })
+  clearReportCache()
+  const refund = await db.refund.findUnique({ where: { id: refundId } })
+  if (refund?.type !== 'E_TRANSFER') throw new Error('That e-transfer refund could not be found.')
+  return refund
 }
