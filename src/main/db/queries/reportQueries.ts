@@ -1068,6 +1068,8 @@ export async function getCustomerDebtReport(db: PrismaClient): Promise<CustomerD
     const ledgerEntries = ledgerEntriesByCustomer.get(customerId) ?? []
 
     const outstanding: { remainingCents: number; createdAt: Date }[] = []
+    // Credit left over once nothing was owing. It pays for later charges first.
+    let creditBalance = 0
     for (const entry of ledgerEntries) {
       if (entry.amountCents < 0) {
         if (
@@ -1075,7 +1077,12 @@ export async function getCustomerDebtReport(db: PrismaClient): Promise<CustomerD
           entry.type === 'MANUAL_ADJUSTMENT' ||
           entry.type === 'OPENING_BALANCE'
         ) {
-          outstanding.push({ remainingCents: -entry.amountCents, createdAt: entry.createdAt })
+          const covered = Math.min(creditBalance, -entry.amountCents)
+          creditBalance -= covered
+          outstanding.push({
+            remainingCents: -entry.amountCents - covered,
+            createdAt: entry.createdAt
+          })
         }
         continue
       }
@@ -1087,6 +1094,7 @@ export async function getCustomerDebtReport(db: PrismaClient): Promise<CustomerD
         debit.remainingCents -= offset
         creditRemaining -= offset
       }
+      creditBalance += creditRemaining
     }
 
     const remaining = outstanding.filter((d) => d.remainingCents > 0)
