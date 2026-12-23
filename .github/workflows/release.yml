@@ -48,8 +48,21 @@ jobs:
       - name: Test
         run: npm test
 
+      # Google Drive backup turns on only when BOTH secrets exist (see docs/google-drive-setup.md).
+      # Without them the build still succeeds and the app says Google Drive isn't available yet.
+      # The values go straight into the bundle and are never printed.
       - name: Build app
-        run: npx electron-vite build
+        shell: bash
+        env:
+          MAIN_VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ secrets.GOOGLE_DRIVE_CLIENT_ID }}
+          MAIN_VITE_GOOGLE_DRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$MAIN_VITE_GOOGLE_DRIVE_CLIENT_ID" ] && [ -n "$MAIN_VITE_GOOGLE_DRIVE_CLIENT_SECRET" ]; then
+            echo "Google Drive backup: ON"
+          else
+            echo "::warning::Google Drive backup: OFF (GOOGLE_DRIVE_CLIENT_ID and GOOGLE_DRIVE_CLIENT_SECRET are not both set)"
+          fi
+          npx electron-vite build
 
       # The end-to-end test update feed is only ever compiled in when
       # MAIN_VITE_E2E_UPDATE_URL is set (never here). Prove it is not in this bundle.

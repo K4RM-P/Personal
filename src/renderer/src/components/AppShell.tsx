@@ -19,6 +19,7 @@ import { cn } from '../lib/utils'
 import { useCurrentUser } from '../context/CurrentUserContext'
 import { LogoutConfirmModal } from './LogoutConfirmModal'
 import { UpdateBanner } from './UpdateBanner'
+import { DriveBackupBanner } from './DriveBackupBanner'
 import { LicenseBanner } from './LicenseBanner'
 import { OrderingNoticeToast } from './ordering/OrderingNoticeToast'
 import { DrawerFailureToast } from './NoSaleDrawer'
@@ -80,6 +81,7 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
       if (shouldPrompt) {
         setShowLogoutConfirm(true)
       } else {
+        void window.api.backup.drive.onLogout().catch(() => undefined)
         await logout()
       }
     } catch {
@@ -222,6 +224,7 @@ export function AppShell({ activeTab, onTabChange, children }: AppShellProps): R
       <LicenseBanner />
       <TrialReminderToast />
       <UpdateBanner />
+      {isManager && <DriveBackupBanner onOpenSettings={() => onTabChange('settings')} />}
       {user?.role === 'MANAGER' && <OrderingNoticeToast onReview={() => onTabChange('ordering')} />}
 
       <main className="flex-1 overflow-y-auto bg-[var(--background)] p-8">{children}</main>

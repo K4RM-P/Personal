@@ -24,11 +24,21 @@ const DRIVE: ExternalDrive = {
   freeBytes: 48_000_000_000
 }
 const DRIVE_STATUS: DriveBackupStatus = {
+  available: true,
   connected: false,
   accountEmail: '',
   enabled: false,
   intervalHours: 24,
-  lastBackupAt: ''
+  lastBackupAt: '',
+  lastError: '',
+  lastErrorAt: '',
+  nextRunAt: '',
+  needsReconnect: false,
+  running: false,
+  progress: '',
+  paused: '',
+  cleanupWarning: '',
+  warning: ''
 }
 
 function notInDemo(what: string): () => never {
@@ -81,4 +91,11 @@ export function registerBackupHandlers(db: PrismaClient): void {
   ipcMain.handle(IPC.BACKUP_DRIVE_GET_STATUS, () => DRIVE_STATUS)
   ipcMain.handle(IPC.BACKUP_DRIVE_SAVE_SETTINGS, () => DRIVE_STATUS)
   ipcMain.handle(IPC.BACKUP_DRIVE_RUN_NOW, notInDemo('backing up to Google Drive'))
+  ipcMain.handle(IPC.BACKUP_DRIVE_CANCEL_CONNECT, () => undefined)
+  ipcMain.handle(IPC.BACKUP_DRIVE_ON_LOGOUT, () => undefined)
+  ipcMain.handle(IPC.BACKUP_DRIVE_LIST, () => {
+    requireManager()
+    return []
+  })
+  ipcMain.handle(IPC.BACKUP_DRIVE_RESTORE, notInDemo('restoring from Google Drive'))
 }

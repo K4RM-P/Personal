@@ -380,12 +380,40 @@ export interface BackupLogSummary {
   errorMessage: string | null
 }
 
+/** Google Drive backup, as shown in Settings. Times are ISO strings, '' when there is none. */
 export interface DriveBackupStatus {
+  /** False when this build has no Google credentials. */
+  available: boolean
   connected: boolean
   accountEmail: string
   enabled: boolean
   intervalHours: number
+  /** Last backup that was uploaded AND checked against Google's copy. */
   lastBackupAt: string
+  lastError: string
+  lastErrorAt: string
+  nextRunAt: string
+  /** Google access was removed or expired: a manager has to connect again. */
+  needsReconnect: boolean
+  running: boolean
+  /** What the running backup or restore is doing, e.g. "Uploading: 42%". */
+  progress: string
+  /** Why automatic backups are on hold (Practice mode), or ''. */
+  paused: string
+  /** Old backups could not be deleted. The backup itself is fine. */
+  cleanupWarning: string
+  /** Shown to managers on every screen, or ''. */
+  warning: string
+}
+
+export interface DriveBackupEntry {
+  id: string
+  timestamp: string
+  posVersion: string
+  computer: string
+  /** Null for backups made before Vantis recorded these. */
+  dataSnapshot: { salesCount: number; customersCount: number } | null
+  checked: boolean
 }
 
 /** A `PHARMACY_POS_BACKUP_*` folder found on a drive, valid enough to consider restoring. */

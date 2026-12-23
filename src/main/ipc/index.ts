@@ -17,6 +17,7 @@ import { registerReportHandlers } from './reportHandlers'
 import { registerUserHandlers } from './userHandlers'
 import { registerRefundHandlers } from './refundHandlers'
 import { registerBackupHandlers } from './backupHandlers'
+import type { DriveBackup } from '../backup/driveBackupScheduler'
 import { registerCustomerDisplayHandlers } from './customerDisplayHandlers'
 import { registerReportEmailHandlers } from './reportEmailHandlers'
 import { registerReportCsvExportHandlers } from './reportCsvExportHandlers'
@@ -47,11 +48,16 @@ function withPracticeGuard(register: () => void): void {
   }
 }
 
-export function registerAllHandlers(db: PrismaClient): void {
-  withPracticeGuard(() => registerHandlers(db))
+/** Returns the Drive backup service, whose schedule the caller starts. */
+export function registerAllHandlers(db: PrismaClient): DriveBackup {
+  let driveBackup!: DriveBackup
+  withPracticeGuard(() => {
+    driveBackup = registerHandlers(db)
+  })
+  return driveBackup
 }
 
-function registerHandlers(db: PrismaClient): void {
+function registerHandlers(db: PrismaClient): DriveBackup {
   registerSetupHandlers(db)
   registerDrawerHandlers(db)
   registerUserHandlers(db)
@@ -66,7 +72,7 @@ function registerHandlers(db: PrismaClient): void {
   registerCustomerHandlers(db)
   registerReportHandlers(db)
   registerRefundHandlers(db)
-  registerBackupHandlers(db)
+  const driveBackup = registerBackupHandlers(db)
   registerCustomerDisplayHandlers(db)
   registerReportEmailHandlers(db)
   registerReportCsvExportHandlers(db)
@@ -75,4 +81,5 @@ function registerHandlers(db: PrismaClient): void {
   registerLicenseHandlers(db)
   registerSupportHandlers(db)
   registerOrderingHandlers(db)
+  return driveBackup
 }

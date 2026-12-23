@@ -12,21 +12,17 @@ import {
   type BackupEnv
 } from '../backup/backupService'
 import { resolveDbFilePath } from '../backup/dbPath'
-import { runOAuthLoginFlow } from '../backup/googleDrive'
-import { runDriveBackupNow } from '../backup/driveBackupScheduler'
+import { DriveBackup } from '../backup/driveBackupScheduler'
 import {
   getBackupPromptOnLogout,
   saveBackupPromptOnLogout,
   getBackupDestination,
-  saveBackupDestination,
-  getDriveBackupSettings,
-  saveDriveBackupConnection,
-  clearDriveBackupConnection,
-  saveDriveBackupAutoSettings
+  saveBackupDestination
 } from '../db/queries/settingsQueries'
-import { encryptSecret } from '../payment/credentialStore'
 import type { DriveBackupStatus } from '../../shared/types'
-import { requireManager } from '../auth/session'
+import { getSession, requireManager } from '../auth/session'
+import { saleTracker } from '../license/saleTracker'
+import { isPracticeMode } from '../practice/practice'
 import { log } from '../logging/logger'
 
 export function buildBackupEnv(): BackupEnv {
@@ -53,7 +49,16 @@ function guard<A extends unknown[], R>(
   }
 }
 
-export function registerBackupHandlers(db: PrismaClient): void {
+/** Returns the Drive backup service so startup can start its schedule. */
+export function registerBackupHandlers(
+  db: PrismaClient,
+  driveBackup = new DriveBackup({
+    db,
+    env: buildBackupEnv,
+    sales: saleTracker,
+    isPractice: isPracticeMode
+  })
+): DriveBackup {
   ipcMain.handle(
     IPC.BACKUP_GET_EXTERNAL_DRIVES,
     guard('List external drives', async () => getExternalDrives())
@@ -173,81 +178,53 @@ export function registerBackupHandlers(db: PrismaClient): void {
     })
   )
 
-  ipcMain.handle(
-    IPC.BACKUP_DRIVE_CONNECT,
-    guard('Connect Google Drive', async (): Promise<DriveBackupStatus> => {
-      requireManager()
-      const { refreshToken, email } = await runOAuthLoginFlow((url) => shell.openExternal(url))
-      await saveDriveBackupConnection(db, email, encryptSecret(refreshToken))
-      const settings = await getDriveBackupSettings(db)
-      return {
-        connected: settings.connected,
-        accountEmail: settings.accountEmail,
-        enabled: settings.enabled,
-        intervalHours: settings.intervalHours,
-        lastBackupAt: settings.lastBackupAt
-      }
-    })
-  )
+  // Google Drive. Errors are already written for people, so they carry no label in front.
+  ipcMain.handle(IPC.BACKUP_DRIVE_CONNECT, async (): Promise<DriveBackupStatus> => {
+    requireManager()
+    await driveBackup.connect((url) => shell.openExternal(url))
+    return driveBackup.status()
+  })
 
-  ipcMain.handle(
-    IPC.BACKUP_DRIVE_DISCONNECT,
-    guard('Disconnect Google Drive', async () => {
-      requireManager()
-      await clearDriveBackupConnection(db)
-    })
-  )
+  ipcMain.handle(IPC.BACKUP_DRIVE_CANCEL_CONNECT, () => {
+    requireManager()
+    driveBackup.cancelConnect()
+  })
 
-  ipcMain.handle(
-    IPC.BACKUP_DRIVE_GET_STATUS,
-    guard('Get Google Drive backup status', async (): Promise<DriveBackupStatus> => {
-      const settings = await getDriveBackupSettings(db)
-      return {
-        connected: settings.connected,
-        accountEmail: settings.accountEmail,
-        enabled: settings.enabled,
-        intervalHours: settings.intervalHours,
-        lastBackupAt: settings.lastBackupAt
-      }
-    })
-  )
+  ipcMain.handle(IPC.BACKUP_DRIVE_DISCONNECT, async () => {
+    requireManager()
+    await driveBackup.disconnect()
+  })
+
+  ipcMain.handle(IPC.BACKUP_DRIVE_GET_STATUS, () => driveBackup.status())
 
   ipcMain.handle(
     IPC.BACKUP_DRIVE_SAVE_SETTINGS,
-    guard(
-      'Save Google Drive backup settings',
-      async (
-        _e: Electron.IpcMainInvokeEvent,
-        args: { enabled: boolean; intervalHours: number }
-      ): Promise<DriveBackupStatus> => {
-        requireManager()
-        const settings = await getDriveBackupSettings(db)
-        if (args.enabled && !settings.connected) {
-          throw new Error('Connect a Google account before enabling automatic Drive backups.')
-        }
-        await saveDriveBackupAutoSettings(db, args.enabled, args.intervalHours)
-        const updated = await getDriveBackupSettings(db)
-        return {
-          connected: updated.connected,
-          accountEmail: updated.accountEmail,
-          enabled: updated.enabled,
-          intervalHours: updated.intervalHours,
-          lastBackupAt: updated.lastBackupAt
-        }
-      }
-    )
+    async (_e, args: { enabled: boolean; intervalHours: number }): Promise<DriveBackupStatus> => {
+      requireManager()
+      await driveBackup.saveSettings(args.enabled === true, Number(args.intervalHours))
+      return driveBackup.status()
+    }
   )
 
-  ipcMain.handle(
-    IPC.BACKUP_DRIVE_RUN_NOW,
-    guard(
-      'Back up to Google Drive now',
-      async (_e: Electron.IpcMainInvokeEvent, args: { initiatedByUserId: number }) => {
-        requireManager()
-        const result = await runDriveBackupNow(db, buildBackupEnv(), args.initiatedByUserId)
-        log('BACKUP_RUN', { source: 'driveManual', fileCount: result.fileCount })
-        return result
-      }
-    )
-  )
+  ipcMain.handle(IPC.BACKUP_DRIVE_RUN_NOW, async () => {
+    const { userId } = requireManager()
+    return driveBackup.backUp(userId, 'manual')
+  })
+
+  ipcMain.handle(IPC.BACKUP_DRIVE_ON_LOGOUT, () => {
+    // Any signed-in person may log out. The upload never holds that up.
+    if (getSession()) void driveBackup.onLogout()
+  })
+
+  ipcMain.handle(IPC.BACKUP_DRIVE_LIST, async () => {
+    requireManager()
+    return driveBackup.listBackups()
+  })
+
+  ipcMain.handle(IPC.BACKUP_DRIVE_RESTORE, async (_e, args: { backupId: string }) => {
+    requireManager()
+    return driveBackup.restore(String(args.backupId), requireManager)
+  })
+
+  return driveBackup
 }

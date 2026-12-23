@@ -29,6 +29,11 @@ git push --follow-tags
 - Portal Devices list shows each pharmacy's app version moving to the new number.
 - Locally on a pharmacy PC: Settings > Updates shows the version and last check result.
 
+## Google Drive backup
+Works only in releases built while the GitHub secrets `GOOGLE_DRIVE_CLIENT_ID` and
+`GOOGLE_DRIVE_CLIENT_SECRET` exist. Setup steps: `docs/google-drive-setup.md`. The **Build app** log
+says `Google Drive backup: ON` or `OFF`.
+
 ## Roll back
 Never downgrade. Publish a **higher** version that reverts the change:
 `git revert <bad commit>`, then `npm version patch`, `git push --follow-tags`.

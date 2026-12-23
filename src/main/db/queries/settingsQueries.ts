@@ -60,6 +60,8 @@ const DEFAULTS = {
   'backup.driveAutoBackupEnabled': 'false',
   'backup.driveIntervalHours': '24',
   'backup.driveLastBackupAt': '',
+  // Failures, retry times and reconnect state, as JSON. See DriveBackupState.
+  'backup.driveState': '',
   // A15 — idle auto-logout. A checkout terminal left signed in as a manager,
   // unattended, can process refunds or adjust customer balances.
   // Idle auto-logout is off by default — logout only happens when a user
@@ -368,11 +370,57 @@ export async function saveDriveBackupAutoSettings(
   await setSetting(db, 'backup.driveIntervalHours', String(intervalHours))
 }
 
-export async function saveDriveBackupLastRunAt(
+/** Save only once an upload has been checked against Google's copy. */
+export async function saveDriveBackupLastGoodAt(
   db: PrismaClient,
   isoTimestamp: string
 ): Promise<void> {
   await setSetting(db, 'backup.driveLastBackupAt', isoTimestamp)
+}
+
+/** What the Drive scheduler remembers between runs. */
+export interface DriveBackupState {
+  /** When automatic backups were turned on, so a backup that never worked is noticed too. */
+  watchingSince: string
+  /** Failed runs in a row. */
+  failures: number
+  lastError: string
+  lastErrorAt: string
+  /** No automatic run before this time. */
+  retryAt: string
+  needsReconnect: boolean
+  cleanupError: string
+}
+
+const EMPTY_DRIVE_STATE: DriveBackupState = {
+  watchingSince: '',
+  failures: 0,
+  lastError: '',
+  lastErrorAt: '',
+  retryAt: '',
+  needsReconnect: false,
+  cleanupError: ''
+}
+
+export async function getDriveBackupState(db: PrismaClient): Promise<DriveBackupState> {
+  try {
+    const saved = JSON.parse((await getSetting(db, 'backup.driveState')) || '{}')
+    return { ...EMPTY_DRIVE_STATE, ...saved }
+  } catch {
+    return { ...EMPTY_DRIVE_STATE }
+  }
+}
+
+export async function updateDriveBackupState(
+  db: PrismaClient,
+  patch: Partial<DriveBackupState>
+): Promise<void> {
+  const next = { ...(await getDriveBackupState(db)), ...patch }
+  await setSetting(db, 'backup.driveState', JSON.stringify(next))
+}
+
+export async function resetDriveBackupState(db: PrismaClient): Promise<void> {
+  await setSetting(db, 'backup.driveState', '')
 }
 
 /**

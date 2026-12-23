@@ -39,6 +39,8 @@ Domain modules under `src/main/` each pair a `db/queries/*Queries.ts` (data acce
 
 Terminal payments: every real terminal goes through `src/main/payment/core/engine.ts` (one persisted state machine, idempotency keys, polling, cancel, unknown-outcome recovery, surcharge guard) with thin per-provider wire adapters in `src/main/payment/adapters/`; the UI reads `capabilities()` and `src/shared/paymentCatalog.ts`. Manual/standalone stays the default (legacy `PaymentProvider`). See `docs/payments/PROVIDERS.md`; the shared conformance suite is `src/__tests__/payments/conformance.test.ts` (add a fixture for any new adapter).
 
+Google Drive backup: `src/main/backup/driveBackupScheduler.ts` (`DriveBackup`: schedule, back-off, sale and Practice mode gate, status, restore) on top of `googleDrive.ts` (folders, verification, retention), `driveClient.ts` (retries, resumable upload) and `googleAuth.ts` (PKCE sign-in). Credentials are baked in by the release workflow; see `docs/google-drive-setup.md`. Tests use `src/__tests__/helpers/fakeGoogle.ts`, never real Google.
+
 Settings persistence is generic: a single `Setting` Prisma model + `settingsQueries.ts` + IPC, not per-feature tables — new device-level preferences (like display density) should reuse this rather than adding new schema.
 
 ## Styling / theming system
