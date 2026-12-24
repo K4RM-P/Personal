@@ -280,30 +280,60 @@ function BlisterDatabaseTab(): React.JSX.Element {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[var(--muted-foreground)]">Interval (days)</label>
+              <label className="mb-1 block text-xs text-[var(--muted-foreground)]">
+                Interval (days between refills)
+              </label>
               <input
                 type="number"
                 min="1"
                 value={intervalDays}
                 onChange={(e) => setIntervalDays(e.target.value)}
+                placeholder="e.g. 7"
                 className="input"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-[var(--muted-foreground)]">Due Date</label>
+              <label className="mb-1 block text-xs text-[var(--muted-foreground)]">Prep Date</label>
+              <input
+                type="date"
+                value={prepDate}
+                onChange={(e) => setPrepDate(e.target.value)}
+                className="input"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-[var(--muted-foreground)]">
+                Due Date (customer is expected to pick up)
+              </label>
               <input
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="input"
               />
-              {autoCalcPreview.map((note) => (
-                <p key={note} className="mt-1 text-[11px] text-[var(--muted-foreground)]">
-                  {note}
-                </p>
-              ))}
             </div>
+
+            <div>
+              <label className="mb-1 block text-xs text-[var(--muted-foreground)]">
+                Pickup Date (customer actually picked up — leave blank if pending)
+              </label>
+              <input
+                type="date"
+                value={pickupDate}
+                onChange={(e) => setPickupDate(e.target.value)}
+                className="input"
+              />
+            </div>
+
+            {autoCalcPreview.length > 0 && (
+              <div className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--muted)] p-2 text-[11px] text-[var(--muted-foreground)]">
+                {autoCalcPreview.map((note) => (
+                  <p key={note}>{note}</p>
+                ))}
+              </div>
+            )}
 
             <div>
               <label className="mb-1 block text-xs text-[var(--muted-foreground)]">
